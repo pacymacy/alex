@@ -48,7 +48,7 @@ export async function placeBlock(bot, action, area, steps) {
     ? [...s.blocks, ...[0, 1, 2].map(z => ({ x: s.x, y: s.y, z: s.z + z }))] : s.blocks) ?? [];
   const pos = action.position ? asVec(action.position) : nearbyPlacement(bot, name, reserved);
   if (!pos || !available(bot, pos, name)) throw failure("PLACEMENT_FAILED", "No clear placement site");
-  const faces = (name === "torch" || action.shelterGate ? [DOWN] : [DOWN, ...SIDES])
+  const faces = (name === "torch" || action.shelterGate || action.sapling ? [DOWN] : [DOWN, ...SIDES])
     .filter(face => solid(bot.blockAt(pos.plus(face))));
   if (!faces.length) throw failure("PLACEMENT_FAILED", "No solid support");
   const goal = new goals.GoalPlaceBlock(pos, bot.world, { range: 4.25, faces });

@@ -3,6 +3,7 @@ import { digRisk } from "../minecraft/mining.js";
 import { isAir, solid } from "../minecraft/placement.js";
 import { point, samePoint } from "./memory.js";
 import { isBlocked } from "./objectives.js";
+import { saplingFor } from "./grove.js";
 
 export const WOODS = ["oak", "birch", "spruce", "jungle", "acacia", "dark_oak",
   "mangrove", "cherry", "pale_oak", "crimson", "warped"].map(kind => ({
@@ -71,7 +72,8 @@ export function createSurvey(bot, area) {
   function mine(names, distance, accept) {
     const block = find(names, distance, accept);
     if (block) return plan("Collect " + block.name, {
-      type: "mine_block", block: block.name, position: point(block.position), timeoutMs: 20000
+      type: "mine_block", block: block.name, position: point(block.position), timeoutMs: 20000,
+      sapling: saplingFor(bot, block)
     });
     const target = nearestKnown(bot, area.resources, entry =>
       names.includes(entry.name) && !isBlocked(area, entry) && !bot.blockAt(asVec(entry)));

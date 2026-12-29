@@ -125,7 +125,8 @@ export async function handleCommand(runtime, text, reply) {
       return reply(stockStatus(area, inv) + (state.paused ? " Paused." : ""));
     }
     case "garden":
-      return page((area.garden ?? []).map(p => `${p.crop} @${coords(p)} ${p.status} harvested=${p.harvests}`));
+      return page([...(area.garden ?? []).map(p => `${p.crop} @${coords(p)} ${p.status} harvested=${p.harvests}`),
+        ...(area.grove ?? []).map(p => `${p.sapling} @${coords(p)} ${p.status} replanted=${p.cycles}`)]);
     case "builds":
       for (const structure of area.structures) inspectStructure(bot, structure);
       return page([...area.structures.map(s => `${s.label} @${coords(s)} ${s.confirmed}/${s.blocks.length} ${s.status}`),

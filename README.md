@@ -44,7 +44,8 @@ For a separate config file, use `npm start -- config/second.local.json`. The doc
 - **Prospects for iron.** When surface scouting fails, a well-supplied Alex can dig a bounded staircase, light the way back and switch to mining a vein it uncovers.
 - **Builds and repairs.** Places a crafting table, chest and furnace. On a suitable site it builds a lit 5 × 4 shelter, fits a gate and marks routes with trail lights. It checks each planned position and leaves unexpected blocks alone.
 - **Manages supplies.** Uses recorded single chests it placed, stores surplus, withdraws materials and tries to leave a spare stone pickaxe, eight torches and three bread at base. It can harvest ripe crops, replant and start plots near water.
-- **Remembers progress.** Saves positions, inventory, equipment, chest snapshots, workstations, gardens, individual building blocks, objectives, failures and milestones across restarts.
+- **Tends trees.** Recognizes simple trunks with a canopy, collects nearby apples or saplings and can replant on the original soil away from camp.
+- **Remembers progress.** Saves positions, inventory, equipment, chest snapshots, workstations, gardens, tree plots, individual building blocks, objectives, failures and milestones across restarts.
 
 These are capabilities with prerequisites. Terrain, food availability, pathfinding, server rules and combat still matter. Alex can get stuck or die. The local planner has a defined set of survival projects and a bounded exploration area. It does not complete the entire game.
 
@@ -61,7 +62,7 @@ Only the configured owner can issue commands. Use public chat or whisper the bot
 | Command | What it does |
 | --- | --- |
 | `!alex status`, `!alex why`, `!alex stats` | Check health, current intent, action results and model budget |
-| `!alex journal`, `!alex builds`, `!alex garden` | Inspect milestones, building progress, workstations and crops |
+| `!alex journal`, `!alex builds`, `!alex garden` | Inspect milestones, building progress, workstations, crops and trees |
 | `!alex inv`, `!alex eq`, `!alex chests` | Check pack, gear wear and last observed chest contents |
 | `!alex find iron_ingot` | Look up carried, equipped and stored items or known block locations |
 | `!alex stock list`, `!alex stock bread 12` | List supported targets or set a one-time request for 1–64 items |

@@ -20,7 +20,7 @@ export function samePoint(a, b) {
 
 export function newDimension() {
   return {
-    stations: [], chests: [], structures: [], garden: [], resources: [], blocked: [],
+    stations: [], chests: [], structures: [], garden: [], grove: [], resources: [], blocked: [],
     current: null, history: [], milestones: {}, lastDeath: null
   };
 }
@@ -75,6 +75,8 @@ export function validateMemory(data) {
         !area.chests.every(s => validPosition(s) && s.name === "chest" && validCounts(s.items)) ||
         !area.structures.every(validStructure)) throw new Error("Invalid station, chest or structure");
     if (!area.blocked.every(validPosition) || !area.resources.every(p => validPosition(p) && validName(p.name)) ||
+        (area.grove && (!Array.isArray(area.grove) || !area.grove.every(p =>
+          validPosition(p) && validName(p.log) && validName(p.sapling) && p.sapling.endsWith("_sapling")))) ||
         (area.garden && (!Array.isArray(area.garden) || !area.garden.every(p =>
           validPosition(p) && ["wheat", "carrots", "beetroots", "potatoes"].includes(p.crop)))) ||
         (area.sectors && (!isRecord(area.sectors) || !Object.values(area.sectors).every(validPosition))) ||

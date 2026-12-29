@@ -80,9 +80,11 @@ export function scriptedWorld(world) {
   });
   client.on("block_dig", ({ location, status }) => {
     const block = blocks.get(key(location));
-    if (!block || (status !== 2 && !(block === "wheat" && status === 0))) return;
+    const instant = ["wheat", "short_grass", "tall_grass"].includes(block);
+    if (!block || (status !== 2 && !(instant && status === 0))) return;
     stats.digs++;
     setBlock(location, "air");
+    if (block === "short_grass" || block === "tall_grass") return;
     give(drop[block] ?? block);
     if (block === "wheat") give("wheat_seeds", 2);
   });

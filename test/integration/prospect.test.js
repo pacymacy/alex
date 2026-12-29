@@ -73,3 +73,40 @@ test("flat terrain leaves an actual placement angle for the trail light", async 
   world.command("builds");
   await world.until(() => world.messages.some(m => m.includes("Trail light 1") && m.includes("2/2 complete")));
 });
+
+test("the client clears grass to place a table and crafts a tool", async t => {
+  const world = await startWorld(t);
+  const scene = scriptedWorld(world);
+  scene.give("oak_planks", 3);
+  scene.give("stick", 2);
+  scene.give("crafting_table");
+  for (let x = 6; x <= 10; x++) {
+    for (let z = 6; z <= 10; z++) {
+      if (x !== 8 || z !== 8) scene.setBlock({ x, y: 64, z }, "short_grass");
+    }
+  }
+  await world.until(() => world.output.includes("gather_seeds=OK"));
+  await world.until(() => world.output.includes("Craft wooden_pickaxe craft_item=OK"));
+  assert.equal(scene.stats.digs, 1);
+  assert.equal(scene.stats.placed, 1);
+});
+
+test("Alex collects a dropped sapling near a cut tree and replants it on the same soil", async t => {
+  const world = await startWorld(t);
+  const scene = scriptedWorld(world);
+  const trunk = world.position.offset(6, 0, 0).floored();
+  const drop = trunk.offset(2.5, 0.1, 0.5);
+  scene.setBlock(trunk, "oak_log");
+  scene.setBlock(trunk.offset(0, 1, 0), "oak_leaves");
+  await world.until(() => scene.stats.digs === 1, 12000);
+  scene.setBlock(trunk.offset(0, 1, 0), "air");
+  world.item("oak_sapling", drop);
+  await world.until(() => world.position.distanceTo(drop) < 1.2);
+  scene.give("oak_sapling");
+  world.client.write("entity_destroy", { entityIds: [98] });
+  await world.until(() => world.output.includes("Replant oak_sapling place_block=OK"));
+  assert.match(world.output, /Collect oak_sapling near the cut trunk collect_drop=OK/);
+  assert.equal(scene.blocks.get("14,64,8"), "oak_sapling");
+  world.command("garden");
+  await world.until(() => world.messages.some(m => m.includes("oak_sapling") && m.includes("replanted=1")));
+});

@@ -1,5 +1,5 @@
 import { tendCrop } from "./farming.js";
-import { droppedItem } from "./drops.js";
+import { approachDrop, droppedItem } from "./drops.js";
 import { normalizeWaypointName } from "../runtime/waypoints.js";
 import { dimensionOf, samePoint } from "../runtime/memory.js";
 import { findNearbyHostiles, findBestFoodItem } from "./survival.js";
@@ -79,15 +79,17 @@ async function runAction(bot, action, context, steps) {
     case "collect_drop": {
       const drop = bot.entities[action.entityId];
       const death = area.lastDeath;
-      if (!death || droppedItem(drop)?.name !== action.item ||
-          drop.position.distanceTo(action.position) > 2 || drop.position.distanceTo(death) > 6) {
+      const tree = action.tree && area.grove?.find(p => samePoint(p, action.tree));
+      const site = action.tree ? tree : death;
+      if (!site || droppedItem(drop)?.name !== action.item ||
+          drop.position.distanceTo(action.position) > 2 || drop.position.distanceTo(site) > (tree ? 4 : 6)) {
         throw failure("NO_TARGET", "Dropped item moved or disappeared");
       }
       const count = () => itemCounts(bot.inventory.items())[action.item] ?? 0;
       const before = count();
-      const { x, y, z } = action.position;
-      await steps.move(new goals.GoalNear(x, y, z, 0), 6000);
+      await approachDrop(bot, drop, steps, () => count() > before);
       if (!await steps.until(() => count() > before)) throw failure("NO_DROP", "Item not picked up");
+      if (tree) return;
       death.recovered ??= {};
       death.recovered[action.item] = (death.recovered[action.item] ?? 0) + count() - before;
       return;

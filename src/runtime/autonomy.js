@@ -4,13 +4,14 @@ import { stockAction, updateStock } from "./stock.js";
 import { stash, packRecoveryKit } from "./storage.js";
 import { insideShelter, installGate, operateGate } from "./entrance.js";
 import { tendGarden } from "./garden.js";
+import { tendGrove } from "./grove.js";
 import { inventorySnapshot, nextEquipmentUpgrade } from "../minecraft/inventory.js";
 import { behindGate, findNearbyHostiles, isDark, isNight, needsEscape, routeThreat } from "../minecraft/survival.js";
 import { nearbyPlacement } from "../minecraft/placement.js";
 import { newDimension, point, dimensionOf } from "./memory.js";
 import { complete, pursue, isBlocked, cooldown } from "./objectives.js";
 import { production } from "./production.js";
-import { beaconAt, shelterAt, findSite, workOnStructure, inspectStructure } from "./builds.js";
+import { beaconAt, planShelter, findSite, workOnStructure, inspectStructure } from "./builds.js";
 import { createSurvey, DIAMOND, plan, travel, reconcileStations, tunnelStep } from "./resources.js";
 
 const PERSONAS = ["default", "cave_dweller"];
@@ -155,6 +156,10 @@ function chooseProject(ctx) {
   } else area.surfaceSince = null;
   const garden = tendGarden(ctx, inv.food < foodTarget && bot.food > 6);
   if (garden) return choose("garden", "Grow food", "Maintain a renewable food supply.", garden);
+  if (!cave && bot.food > 8) {
+    const tree = tendGrove(ctx);
+    if (tree) return choose("grove", "Tend trees", "Collect fallen supplies and replace harvested trees.", tree);
+  }
   if (inv.food >= foodTarget) done("food", "Stock food");
   else {
     const food = shop.food(foodTarget - inv.food);
@@ -251,7 +256,7 @@ function chooseProject(ctx) {
   if (!cave && shop.chest && shop.stonePick && !builds.some(s => s.id === "shelter") &&
       shop.nearHome && Date.now() >= (area.siteCheckAt ?? 0)) {
     const site = findSite(bot, home);
-    if (site) builds.unshift(shelterAt(site));
+    if (site) builds.unshift(planShelter(bot, site));
     else area.siteCheckAt = Date.now() + 120000;
   }
   for (const structure of builds) {

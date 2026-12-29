@@ -115,6 +115,9 @@ export function simulation(inventory = {}, persona = "default") {
         gain(drop[action.block] ?? action.block);
         break;
       }
+      case "gather_seeds":
+        put(action.position, "air");
+        break;
       case "place_block": {
         const pos = action.position ? asVec(action.position) : nearbyPlacement(bot, action.block);
         assert.equal(blockAt(pos).name, "air");

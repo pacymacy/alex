@@ -354,3 +354,93 @@ test("mixed wood starts satisfy the actual recipe costs without assuming interch
     assert.ok(sim.state.area.milestones.iron_chestplate);
   }
 });
+
+test("Alex clears ordinary grass for a workshop in a crowded field without clearing planted crops", () => {
+  const sim = simulation({ oak_planks: 5, stick: 2, crafting_table: 1 });
+  for (let x = -2; x <= 2; x++) {
+    for (let z = -2; z <= 2; z++) {
+      if (x || z) sim.put(new Vec3(x, 64, z), x === 1 ? "wheat" : "short_grass");
+    }
+  }
+  sim.step();
+  const action = sim.step().actions[0];
+  assert.equal(action.type, "gather_seeds");
+  assert.notEqual(action.position.x, 1);
+  assert.equal(sim.step().actions[0].item, "wooden_pickaxe");
+  assert.equal(sim.bot.blockAt(new Vec3(1, 64, 0)).name, "wheat");
+});
+
+test("shelters favor clear ground and defer if a chest appears during site preparation", async () => {
+  const { findSite, planShelter } = await import("../src/runtime/builds.js");
+  const sim = simulation({ cobblestone: 64 });
+  const home = new Vec3(0, 64, 0);
+  for (let x = -12; x <= 12; x += 2) {
+    for (let z = -12; z <= 12; z += 2) sim.put(new Vec3(x, 64, z), "short_grass");
+  }
+  const site = findSite(sim.bot, home);
+  assert.ok(site);
+  const structure = planShelter(sim.bot, site);
+  const ctx = { bot: sim.bot, area: sim.state.area, inv: { items: sim.inventory },
+    shop: { count: name => sim.inventory[name] ?? 0 } };
+  const action = workOnStructure(ctx, structure).actions[0];
+  assert.equal(action.type, "gather_seeds");
+  sim.put(action.position, "chest");
+  assert.equal(workOnStructure(ctx, structure), null);
+  assert.equal(structure.status, "obstructed");
+  for (const pos of structure.clearing) sim.put(pos, "air");
+  assert.equal(workOnStructure(ctx, structure).actions[0].type, "place_block");
+  assert.equal(structure.clearing, undefined);
+});
+
+test("Alex finishes a short tree, replants, and recognizes a second generation after reload", () => {
+  const sim = simulation();
+  const base = new Vec3(6, 64, 0);
+  const grow = () => {
+    for (let y = 0; y < 4; y++) sim.put(base.offset(0, y, 0), "birch_log");
+    sim.put(base.offset(0, 4, 0), "birch_leaves");
+  };
+  grow();
+  sim.step();
+  for (let y = 0; y < 4; y++) {
+    const next = sim.step().actions[0];
+    assert.equal(next.block, "birch_log");
+    assert.equal(next.position.y, base.y + y);
+  }
+  assert.equal(sim.inventory.birch_log, 4);
+  assert.equal(digRisk(sim.bot, base.offset(0, -1, 0), sim.state.area), "Tree plot soil");
+  sim.inventory.birch_sapling = 1;
+  assert.equal(sim.step().actions[0].block, "birch_sapling");
+  sim.state.area = JSON.parse(JSON.stringify(sim.state.area));
+  grow();
+  sim.step();
+  const [plot] = sim.state.area.grove;
+  assert.equal(plot.cycles, 1);
+  assert.equal(plot.status, "grown");
+  assert.ok(sim.state.area.milestones.grove);
+});
+
+test("tree care skips unsupported trunks and occupied or crowded planting sites", async () => {
+  const { saplingFor, tendGrove } = await import("../src/runtime/grove.js");
+  const sim = simulation({ oak_sapling: 1 });
+  const base = new Vec3(7, 64, 0);
+  const home = new Vec3(0, 64, 0);
+  const { area } = sim.state;
+  const ctx = { bot: sim.bot, area, home, inv: { items: sim.inventory, free: 8 } };
+  sim.put(base, "oak_log");
+  assert.equal(saplingFor(sim.bot, sim.bot.blockAt(base)), undefined);
+  sim.put(base.offset(0, 1, 0), "oak_leaves");
+  sim.put(base.offset(1, 0, 0), "oak_log");
+  assert.equal(saplingFor(sim.bot, sim.bot.blockAt(base)), undefined);
+  const plot = { x: 7, y: 64, z: 0, log: "oak_log", sapling: "oak_sapling", cutAt: Date.now() };
+  area.grove.push(plot);
+  sim.put(base, "chest");
+  assert.equal(tendGrove(ctx), null);
+  assert.equal(plot.status, "occupied");
+  sim.put(base, "air");
+  assert.equal(tendGrove({ ...ctx, home: base }), null);
+  sim.put(base.offset(0, 1, 0), "stone");
+  assert.equal(tendGrove(ctx), null);
+  sim.put(base.offset(0, 1, 0), "air");
+  area.structures.push(shelterAt(base));
+  assert.equal(tendGrove(ctx), null);
+});

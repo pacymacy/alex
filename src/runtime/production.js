@@ -1,4 +1,4 @@
-import { forage } from "./garden.js";
+import { clearWorkshopSite, forage } from "./garden.js";
 import { isFood } from "../minecraft/survival.js";
 import { SMELTS } from "../minecraft/workshop.js";
 import { isBlocked } from "./objectives.js";
@@ -57,6 +57,11 @@ export function production(ctx) {
 
   function craft(item, amount = 1) {
     if (!HAND.has(item) && !table && !count("crafting_table")) return make("crafting_table");
+    if (!HAND.has(item) && !table) {
+      if (!nearHome) return travel("Install the crafting table near home", home);
+      const clearing = clearWorkshopSite(ctx, "crafting_table");
+      if (clearing) return clearing;
+    }
     return plan("Craft " + item, {
       type: "craft_item", item, count: amount,
       ...(!HAND.has(item) && table ? { table: point(table) } : {})
@@ -106,7 +111,7 @@ export function production(ctx) {
   function setup(item) {
     if (!count(item)) return make(item);
     if (!nearHome) return travel("Return to the workshop", home);
-    return plan("Install " + item, { type: "place_block", block: item });
+    return clearWorkshopSite(ctx, item) ?? plan("Install " + item, { type: "place_block", block: item });
   }
 
   function fuel() {

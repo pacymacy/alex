@@ -85,7 +85,8 @@ A failed request or unusable plan can fall through to the next provider. The def
 | Cannot join | Verify the port after opening LAN, login mode, allowlist and matching game version. |
 | No reply | Confirm the owner name and whisper support. Check the console for a spawn message. |
 | No project activity | Inspect `!alex status` and `!alex why`. Try `!alex resume` and `!alex mode auto`. Night, hostile mobs and blocked paths can delay work. |
-| No suitable site | A lit shelter needs clear space, solid ground and usable approaches near home. Automatic pathfinding cannot break arbitrary obstacles. |
+| No suitable site | A lit shelter needs solid ground and usable approaches near home. Alex can clear ordinary grass but leaves crops and unexpected blocks in place. |
+| Tree remains cut | Replanting needs a matching sapling, suitable soil and open space away from builds. Alex tracks up to 16 simple oak, spruce, birch, jungle, acacia or cherry plots. Giant trees, blocked trunks and delayed drops can leave gaps. |
 | Stale supplies | Check the chest's last observation in the journal. Make sure its lid is clear and it is a single chest. |
 | Frequent travel failures | Inspect the route in game. Alex deliberately avoids unsupported drops, parkour, unsafe digging and automatic scaffolding. |
 | Model cooldown | Check `!alex stats`, provider settings and the request budget. Local mode works independently. |

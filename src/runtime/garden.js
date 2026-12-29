@@ -1,5 +1,5 @@
 import { CROPS, GRASS, SOIL, mature } from "../minecraft/farming.js";
-import { isAir } from "../minecraft/placement.js";
+import { isAir, nearbyPlacement, solid } from "../minecraft/placement.js";
 import { asVec } from "../minecraft/steps.js";
 import { point, samePoint } from "./memory.js";
 import { complete, isBlocked } from "./objectives.js";
@@ -14,6 +14,21 @@ function nearby(bot, names, radius) {
 function reserved(area, pos) {
   return area.structures.some(s => Math.abs(pos.x - s.x) <= 3 && Math.abs(pos.z - s.z) <= 3) ||
     area.stations.concat(area.chests).some(s => s.x === pos.x && s.z === pos.z);
+}
+
+// On a grassy plain there may be no immediately clear station position.
+// Only clear ordinary grass over a usable floor, leaving crops and builds alone.
+export function clearWorkshopSite(ctx, name) {
+  const { bot, area } = ctx;
+  if (!bot.entity.position.floored || nearbyPlacement(bot, name, area.structures.flatMap(s => s.blocks))) return null;
+  const origin = bot.entity.position.floored();
+  for (const pos of nearby(bot, GRASS, 3)) {
+    if (pos.equals(origin) || pos.y !== origin.y || reserved(area, pos) || isBlocked(area, pos)) continue;
+    if (Math.abs(pos.x - origin.x) > 2 || Math.abs(pos.z - origin.z) > 2) continue;
+    if (!solid(bot.blockAt(pos.offset(0, -1, 0)))) continue;
+    return plan("Clear grass for the workshop", { type: "gather_seeds", position: point(pos) });
+  }
+  return null;
 }
 
 function site(ctx) {

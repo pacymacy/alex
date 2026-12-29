@@ -1,5 +1,6 @@
 import { asVec } from "../minecraft/steps.js";
 import { isAir, solid } from "../minecraft/placement.js";
+import { GRASS } from "../minecraft/farming.js";
 import { point } from "./memory.js";
 import { isBlocked, complete } from "./objectives.js";
 import { plan, travel } from "./resources.js";
@@ -24,30 +25,46 @@ export function shelterAt(center) {
   return { ...point(pos), id: "shelter", label: "Field shelter", status: "planned", confirmed: 0, blocks };
 }
 
-function isClear(bot, center) {
+function sitePlants(bot, center) {
+  const grass = [];
   for (let z = -2; z <= 2; z++) {
     for (let x = -2; x <= 2; x++) {
       const ground = bot.blockAt(center.offset(x, -1, z));
-      if (!solid(ground) || /leaves|ice|cactus|magma|campfire|sand$|gravel/.test(ground.name)) return false;
+      if (!solid(ground) || /leaves|ice|cactus|magma|campfire|sand$|gravel/.test(ground.name)) return null;
       for (let y = 0; y <= 2; y++) {
-        if (!isAir(bot.blockAt(center.offset(x, y, z)))) return false;
+        const pos = center.offset(x, y, z);
+        const block = bot.blockAt(pos);
+        if (isAir(block)) continue;
+        if (!GRASS.includes(block?.name)) return null;
+        if (y === 0) grass.push(point(pos));
       }
     }
   }
-  return true;
+  return grass;
 }
 
 export function findSite(bot, home) {
   const base = asVec(point(home));
+  let best;
   for (const r of [4, 6, 8, 10]) {
     for (const [x, z] of [[0, -r], [r, 0], [-r, 0], [0, r], [r, -r], [-r, -r], [r, r], [-r, r]]) {
       for (const y of [0, 1, -1, 2, -2]) {
         const center = base.offset(x, y, z);
-        if (isClear(bot, center)) return center;
+        const plants = sitePlants(bot, center);
+        if (!plants) continue;
+        if (!plants.length) return center;
+        if (!best || plants.length < best.count) best = { center, count: plants.length };
       }
     }
   }
-  return null;
+  return best?.center ?? null;
+}
+
+export function planShelter(bot, site) {
+  const shelter = shelterAt(site);
+  const plants = sitePlants(bot, asVec(site));
+  if (plants?.length) shelter.clearing = plants;
+  return shelter;
 }
 
 export function inspectStructure(bot, structure) {
@@ -68,7 +85,8 @@ export function inspectStructure(bot, structure) {
   }
   if (!unknown) {
     structure.confirmed = confirmed;
-    if (occupied) structure.status = "obstructed";
+    if (structure.clearing?.length) structure.status = "preparing";
+    else if (occupied) structure.status = "obstructed";
     else if (!missing.length) structure.status = "complete";
     else structure.status = structure.completedAt ? "repair" : "building";
     if (structure.status === "complete") structure.completedAt ??= Date.now();
@@ -80,6 +98,18 @@ export function workOnStructure(ctx, structure) {
   const { bot, area, inv, survey, shop } = ctx;
   const { missing, occupied, unknown } = inspectStructure(bot, structure);
   if (unknown) return travel("Inspect " + structure.label, structure, 3);
+  if (structure.clearing?.length) {
+    const plants = sitePlants(bot, asVec(structure));
+    if (!plants) {
+      structure.status = "obstructed";
+      return null;
+    }
+    if (plants.length) {
+      const next = plants.find(p => !isBlocked(area, p));
+      return next ? plan("Clear grass from the shelter site", { type: "gather_seeds", position: next }) : null;
+    }
+    delete structure.clearing;
+  }
   if (!missing.length && !occupied) {
     complete(area, structure.id, structure.label);
     return null;

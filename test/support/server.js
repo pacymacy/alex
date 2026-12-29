@@ -114,6 +114,13 @@ export async function startWorld(t, overrides = {}, { radius = 1, prepare, versi
       const state = data.blocksByName[name];
       client.write("block_change", { location, type: age === undefined ? state.defaultState : state.minStateId + age });
     },
+    item(name, location, entityId = 98) {
+      world.mob("item", location, entityId);
+      const item = new Item(data.itemsByName[name].id, 1);
+      client.write("entity_metadata", {
+        entityId, metadata: [{ key: 8, type: "item_stack", value: Item.toNotch(item) }]
+      });
+    },
     mob(name, location, entityId = 99) {
       client.write("spawn_entity", {
         entityId, objectUUID: randomUUID(), type: data.entitiesByName[name].id,

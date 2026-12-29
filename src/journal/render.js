@@ -66,6 +66,7 @@ function renderMap(area, dimension, here) {
     places.push({ ...station, label: format(station.name), color: "#b66b19" });
   }
   for (const plot of area.garden ?? []) places.push({ ...plot, label: format(plot.crop), color: "#648436" });
+  for (const plot of area.grove ?? []) places.push({ ...plot, label: format(plot.sapling), color: "#42824c" });
   for (const p of area.resources.slice(0, 10)) places.push({ ...p, label: format(p.name), color: "#386d97" });
   const sectors = Object.values(area.sectors ?? {});
   byId("survey").textContent = sectors.length + " / 24 sectors mapped";
@@ -264,7 +265,8 @@ function render() {
   ledger = [...new Set([...Object.keys(inv.items), ...Object.keys(stored)])].sort()
     .map(item => [item, inv.items[item] ?? 0, stored[item] ?? 0]);
   renderLedger();
-  fill("garden", (area.garden ?? []).map(p => row(format(p.crop) + " · " + coord(p), format(p.status))));
+  fill("garden", [...(area.garden ?? []), ...(area.grove ?? [])].map(p =>
+    row(format(p.crop ?? p.sapling) + " · " + coord(p), format(p.status))));
   fill("timeline", area.history.map(entry => {
     const card = element("div", undefined, "detail");
     card.append(element("strong", readable(entry.label) + " · " + format(entry.status)), element("p", entry.why),

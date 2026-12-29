@@ -99,6 +99,7 @@ export function recordResults(area, plan, results, source = "auto", botPosition)
       if (result.ok) objective.steps++;
       else objective.failures++;
     }
+    if (result.ok && action.sapling) recordTree(area, action);
     if (result.ok && ["plant", "harvest"].includes(action.type) && action.crop !== "sweet_berry_bush") {
       area.garden ??= [];
       let plot = area.garden.find(p => samePoint(p, action.position));
@@ -120,6 +121,25 @@ export function recordResults(area, plan, results, source = "auto", botPosition)
       area.blocked.unshift({ ...point(position), reason: result.reasonCode, until: Date.now() + 90000 });
       area.blocked.splice(64);
     }
+  }
+}
+
+function recordTree(area, action) {
+  if (!action.sapling || !action.position) return;
+  const grove = area.grove ??= [];
+  let plot = grove.find(p => samePoint(p, action.position));
+  if (action.type === "mine_block") {
+    if (!plot) {
+      if (grove.length >= 16) return;
+      plot = { ...point(action.position), cycles: 0 };
+      grove.push(plot);
+    }
+    Object.assign(plot, { log: action.block, sapling: action.sapling, cutAt: Date.now(), status: "cut" });
+  } else if (action.type === "place_block" && plot) {
+    plot.plantedAt = Date.now();
+    plot.status = "growing";
+    plot.cycles++;
+    complete(area, "grove", "Replant a tree");
   }
 }
 
