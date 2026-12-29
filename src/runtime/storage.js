@@ -65,7 +65,7 @@ export function packRecoveryKit(ctx, foodTarget, torchTarget) {
   const lights = KIT.torch - stored("torch");
   if (lights > 0) {
     if (shop.count("torch") >= torchTarget + lights) return put("torch", lights);
-    const torches = shop.make("torch", { useStored: false });
+    const torches = shop.make("torch", { useStored: false, needed: torchTarget + lights - shop.count("torch") });
     if (torches) return torches;
   }
   const bread = KIT.bread - stored("bread");

@@ -338,6 +338,27 @@ test("recovery waits out unsafe sites, limits approach attempts and only targets
   assert.notEqual(plan().objective, "recover");
 });
 
+test("supply batches respect the shortfall, available ingredients and compatible recipes", () => {
+  const sim = simulation({ coal: 1, charcoal: 2, stick: 5, bread: 6, wheat: 12,
+    oak_planks: 3, spruce_planks: 5, crafting_table: 1 });
+  const { area } = sim.state;
+  sim.step();
+  const request = (item, count) => {
+    area.stock = { item, count, startedAt: Date.now() };
+    const action = sim.step().actions[0];
+    assert.equal(action.item, item);
+    return action.count;
+  };
+  assert.equal(request("torch", 32), 8);
+  assert.equal(sim.inventory.coal, 1);
+  assert.equal(sim.inventory.charcoal, undefined);
+  assert.equal(request("stick", 32), 8);
+  assert.equal(sim.inventory.spruce_planks, 1);
+  assert.equal(request("bread", 7), 1);
+  assert.equal(request("bread", 32), 3);
+  assert.equal(sim.inventory.wheat, undefined);
+});
+
 test("one-shot supply goals include stored stock and give way to other projects if a resource is absent", () => {
   const sim = simulation({ coal: 2, stick: 2, bread: 6 });
   const { area } = sim.state;

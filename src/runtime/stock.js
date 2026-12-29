@@ -37,6 +37,8 @@ export function stockAction(ctx) {
   const order = area.stock;
   if (!order || order.completedAt || inv.free < 2) return null;
   const { item, count } = order;
+  const needed = count - quantities(area, inv, item).total;
+  if (needed <= 0) return null;
   if (LOGS.includes(item)) return survey.mine([item], 32);
   switch (item) {
     case "cobblestone":
@@ -55,10 +57,10 @@ export function stockAction(ctx) {
       return shop.ironPick ? survey.mine(DIAMOND) : shop.make("iron_pickaxe");
     case "stick":
     case "torch":
-      return shop.make(item, { useStored: false });
+      return shop.make(item, { useStored: false, needed });
     case "bread":
     case "wheat":
-      if (item === "bread" && shop.count("wheat") >= 3) return shop.craft("bread");
+      if (item === "bread" && shop.count("wheat") >= 3) return shop.bake(needed);
       if (shop.count("hay_block")) return shop.craft("wheat", 9);
       return survey.mine(["hay_block"], 20);
     default:

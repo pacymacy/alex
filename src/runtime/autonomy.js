@@ -269,7 +269,8 @@ function chooseProject(ctx) {
 
   if (shop.count("torch") >= torchTarget) done("lights", "Stock torches");
   else if (shop.hasPick) {
-    const lights = shop.retrieve(["torch"], torchTarget - shop.count("torch")) ?? shop.make("torch");
+    const needed = torchTarget - shop.count("torch");
+    const lights = shop.retrieve(["torch"], needed) ?? shop.make("torch", { needed });
     if (lights) return choose("lights", "Stock torches", "Prepare for darkness.", lights);
   }
 

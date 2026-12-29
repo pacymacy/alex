@@ -245,7 +245,10 @@ test("owner stock targets work without a model, persist across pause and stop on
   const scene = scriptedWorld(world);
   world.command("pause");
   await world.until(() => world.messages.some(m => m.includes("[alex] paused")));
-  scene.give("coal", 4);
+  // Two different fuels require two recipes. Each must advance the
+  // paused goal independently without waiting for another auto tick.
+  scene.give("coal", 1);
+  scene.give("charcoal", 1);
   scene.give("stick", 4);
   world.command("stock torch 99");
   await world.until(() => world.messages.some(m => m.includes("1-64")));

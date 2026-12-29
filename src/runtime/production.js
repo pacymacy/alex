@@ -88,7 +88,7 @@ export function production(ctx) {
     return retrieve(LOGS, Math.ceil(qty / 4)) ?? survey.mine(LOGS, 32);
   }
 
-  function make(item, { useStored = true } = {}) {
+  function make(item, { useStored = true, needed = 1 } = {}) {
     const stored = useStored && retrieve([item], item === "stick" || item === "torch" ? 4 : 1);
     if (stored) return stored;
     const recipe = RECIPES[item];
@@ -115,7 +115,15 @@ export function production(ctx) {
           if (count(ingredient) < qty) return make(ingredient);
       }
     }
-    return craft(item, item === "torch" || item === "stick" ? 4 : 1);
+    if (item === "torch" || item === "stick") {
+      // Mineflayer repeats the same recipe for a whole batch. Coal and
+      // charcoal (or planks of different species) cannot be pooled here.
+      const available = item === "torch"
+        ? Math.min(count("stick"), Math.max(...FUEL.map(count)))
+        : Math.floor(Math.max(...PLANKS.map(count)) / 2);
+      return craft(item, 4 * Math.min(3, available, Math.max(1, Math.ceil(needed / 4))));
+    }
+    return craft(item);
   }
 
   function setup(item) {
@@ -166,8 +174,14 @@ export function production(ctx) {
     return retrieve(ORES, 8) ?? survey.mine(IRON);
   }
 
+  function bake(needed) {
+    if (count("wheat") >= 3) return craft("bread", Math.min(3, needed, Math.floor(count("wheat") / 3)));
+    return null;
+  }
+
   function food(needed = 8, useStored = true) {
-    if (count("wheat") >= 3) return craft("bread");
+    const bread = bake(needed);
+    if (bread) return bread;
     if (count("hay_block")) return craft("wheat", 9);
     if (useStored) {
       const stored = retrieve([...new Set(area.chests.flatMap(c => Object.keys(c.items)))].filter(i => isFood(bot, i)), needed);
@@ -178,6 +192,6 @@ export function production(ctx) {
     return forage(ctx) ?? survey.mine(["melon", "hay_block"], 20);
   }
 
-  return { make, setup, craft, fuel, smelt, food, planks, iron, stone, retrieve, count, has,
+  return { make, setup, craft, fuel, smelt, food, bake, planks, iron, stone, retrieve, count, has,
     hasPick, stonePick, ironPick, table, furnace, chest, nearHome };
 }

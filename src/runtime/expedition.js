@@ -137,7 +137,8 @@ export function prepareExpedition(ctx) {
     if (!food) mine.retryAt = Date.now() + 120000;
     return food;
   }
-  if (shop.count("torch") < Math.ceil(remaining / 6) + 4) return shop.make("torch", { useStored: false });
+  const needed = Math.ceil(remaining / 6) + 4 - shop.count("torch");
+  if (needed > 0) return shop.make("torch", { useStored: false, needed });
   mine.status = "approach";
   mine.trips = (mine.trips ?? 0) + 1;
   delete mine.reason;
