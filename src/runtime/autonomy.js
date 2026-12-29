@@ -43,6 +43,24 @@ function goHome(ctx, reason) {
   return select(ctx, "return", "Return to base", reason, travel("Move closer to base", ctx.home, 3));
 }
 
+// Regen depends on hunger and server rules. A safe pause can prevent a
+// second fall or encounter, but a world with regen disabled must not hang.
+function recuperate(ctx) {
+  const { bot, state, area } = ctx;
+  const now = Date.now();
+  if (bot.health >= 18) {
+    if (state.rest) complete(area, "heal", "Recover health");
+    delete state.rest;
+    return null;
+  }
+  if (state.safetyEnabled === false || bot.food < 18 || bot.entity.isInWater || bot.entity.isInLava ||
+      !Number.isFinite(bot.health) || (bot.health > 12 && !state.rest)) return null;
+  if (!state.rest || bot.health !== state.rest.health) state.rest = { health: bot.health, changedAt: now };
+  if (now - state.rest.changedAt >= 15000) return null;
+  return select(ctx, "heal", "Recover health", "Fed and clear of immediate danger.",
+    plan("Rest for natural healing", { type: "wait", ms: 1000 }));
+}
+
 function safety(ctx) {
   const { bot, state, area, home, inv, cave, core, underground, shop } = ctx;
   const threats = findNearbyHostiles(bot, 14);
@@ -75,7 +93,7 @@ function safety(ctx) {
       ? plan("Night shelter: light the perimeter", { type: "place_block", block: "torch" })
       : craft ? shop.make("torch") : plan("Night shelter: hold position", { type: "wait", ms: 500 }));
   }
-  return null;
+  return threats.length ? null : recuperate(ctx);
 }
 
 function branch(ctx) {

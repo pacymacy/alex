@@ -55,7 +55,15 @@ export function startSession(bot, config, planner, memory) {
     if (!closing) bot.inventory.on("updateSlot", observeChanges);
   });
   bot.on("heldItemChanged", observeChanges);
-  bot.on("health", observeChanges);
+  let previousHealth;
+  bot.on("health", () => {
+    if (state.ready && state.safetyEnabled && current?.source === "tick" && bot.health > 0 &&
+        bot.health <= 12 && bot.health < previousHealth && !bot.usingHeldItem) {
+      interrupt("DANGER_ABORT");
+    }
+    previousHealth = bot.health;
+    observeChanges();
+  });
 
   function interrupt(reasonCode = "CANCELLED") {
     requestId++;
@@ -127,18 +135,29 @@ export function startSession(bot, config, planner, memory) {
   }
 
   function escape() {
-    if (!state.safetyEnabled || current?.source === "escape" || Date.now() - lastFlee < 1200) return;
+    if (!state.safetyEnabled) return;
     const danger = emergency(bot, state.area);
     if (!danger) return;
+    if (current?.source === "escape") {
+      if (danger.type === "surface" && current.danger !== "surface") interrupt("DANGER_ABORT");
+      return;
+    }
+    if (danger.type !== "surface" && Date.now() - lastFlee < 1200) return;
     if (state.busy) {
       interrupt("DANGER_ABORT");
       return;
     }
     lastFlee = Date.now();
     return run("escape", async signal => {
+      current.danger = danger.type;
+      const summary = {
+        surface: "Get out of liquid",
+        cool_off: "Extinguish fire in shallow water",
+        toggle_gate: "Shut the gate on danger",
+        flee_hostiles: "Escaping nearby hostiles"
+      }[danger.type];
       const results = await act("safety", {
-        summary: danger.type === "surface" ? "Get out of liquid" : "Escaping nearby hostiles",
-        actions: [danger]
+        summary, actions: [danger]
       }, signal);
       if (danger.type === "flee_hostiles" && ["NO_PATH", "TIMEOUT"].includes(results[0]?.reasonCode) &&
           worn(bot, "off-hand")?.name === "shield" && emergency(bot, state.area)?.type === "flee_hostiles") {
@@ -176,6 +195,8 @@ export function startSession(bot, config, planner, memory) {
 
   bot.on("spawn", () => {
     if (closing) return;
+    previousHealth = bot.health;
+    delete state.rest;
     bot.pathfinder.setMovements(survivalMovements(bot, pathfinder.Movements));
     state.area = memory.area(dimensionOf(bot));
     state.ready = true;

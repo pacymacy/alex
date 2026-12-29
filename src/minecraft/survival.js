@@ -116,24 +116,55 @@ export function survivalMovements(bot, Movements) {
     }
     return Math.min(40, penalty);
   });
-  for (const name of ["magma_block", "campfire", "soul_campfire", "soul_fire", "cactus", "powder_snow", "sweet_berry_bush"]) {
+  for (const name of ["magma_block", "campfire", "soul_campfire", "soul_fire", "cactus", "powder_snow",
+    "sweet_berry_bush", "wither_rose", "pointed_dripstone"]) {
     const id = bot.registry.blocksByName[name]?.id;
     if (id) moves.blocksToAvoid.add(id);
   }
   return moves;
 }
 
-export function behindGate(bot, area, threats) {
+function shelterGate(bot, area, threats) {
   const shelter = area?.structures?.find(build => build.id === "shelter" && build.status === "complete");
-  if (!shelter?.gate || !threats.length) return false;
+  if (!shelter?.gate || !threats.length) return null;
   const inside = pos => Math.abs(Math.floor(pos.x) - shelter.x) <= 1 &&
     [shelter.z - 1, shelter.z].includes(Math.floor(pos.z)) &&
     [shelter.y, shelter.y + 1].includes(Math.floor(pos.y));
   if (!inside(bot.entity.position) || threats.some(t => inside(t.entity.position) ||
-      ["vex", "warden", "wither", "ender_dragon"].includes(t.name))) return false;
+      ["vex", "warden", "wither", "ender_dragon"].includes(t.name))) return null;
   const gate = bot.blockAt(asVec(shelter.gate));
-  return gate?.name === shelter.gate.name && gate.getProperties().open === false &&
-    shelter.blocks.every(p => p.name === "torch" || bot.blockAt(asVec(p))?.name === p.name);
+  if (gate?.name !== shelter.gate.name ||
+      !shelter.blocks.every(p => p.name === "torch" || bot.blockAt(asVec(p))?.name === p.name)) return null;
+  return gate;
+}
+
+export function behindGate(bot, area, threats) {
+  return shelterGate(bot, area, threats)?.getProperties().open === false;
+}
+
+// Bit zero of the Java entity flags is the burning state.
+export function burning(bot) {
+  return Boolean((bot.entity?.metadata?.[0] ?? 0) & 1);
+}
+
+export function shallowWater(bot, position) {
+  const pos = asVec(position);
+  const floor = bot.blockAt(pos.offset(0, -1, 0));
+  if (floor?.boundingBox !== "block" || /magma|campfire|cactus|dripstone/.test(floor.name)) return false;
+  return bot.blockAt(pos)?.name === "water" && ["air", "cave_air"].includes(bot.blockAt(pos.offset(0, 1, 0))?.name);
+}
+
+function findWater(bot, area, threats) {
+  const id = bot.registry.blocksByName.water?.id;
+  if (!id) return null;
+  for (const position of bot.findBlocks({ matching: id, maxDistance: 6, count: 16 })) {
+    if (Math.abs(position.y - bot.entity.position.y) > 2 || !shallowWater(bot, position)) continue;
+    if (threats.some(t => position.distanceTo(t.entity.position) <= 8) ||
+        area?.blocked?.some(p => position.equals(p) && p.until > Date.now())) continue;
+    const { x, y, z } = position;
+    return { type: "cool_off", position: { x, y, z } };
+  }
+  return null;
 }
 
 export function emergency(bot, area) {
@@ -141,7 +172,19 @@ export function emergency(bot, area) {
     return { type: "surface", lava: Boolean(bot.entity.isInLava) };
   }
   const threats = findNearbyHostiles(bot, 14);
-  if (!needsEscape(bot, threats) || behindGate(bot, area, threats)) return null;
+  if (!needsEscape(bot, threats)) {
+    if (burning(bot) && !bot.entity.isInWater) return findWater(bot, area, threats);
+    return null;
+  }
+  const gate = shelterGate(bot, area, threats);
+  if (gate) {
+    if (gate.getProperties().open === false) return null;
+    const { x, y, z } = gate.position;
+    const blocked = area.blocked?.some(p => p.x === x && p.y === y && p.z === z && p.until > Date.now());
+    if (!blocked && !threats.some(t => t.entity.position.floored().equals(gate.position))) {
+      return { type: "toggle_gate", block: gate.name, position: { x, y, z }, open: false };
+    }
+  }
   const radius = threats.some(t => ["skeleton", "stray", "pillager", "warden"].includes(t.name)) ? 16 : 12;
   return { type: "flee_hostiles", maxDistance: 14, fleeDistance: radius, durationMs: 6500 };
 }

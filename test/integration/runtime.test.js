@@ -290,6 +290,12 @@ test("Alex closes its own gate at dusk, opens it at dawn and walks out of a roof
   assert.equal(scene.stats.gateToggles, 2);
   world.client.write("entity_destroy", { entityIds: [99] });
   await world.until(() => scene.stats.gateToggles === 3);
+  world.mob("zombie", world.position.offset(3, 0, 0), 102);
+  await world.until(() => world.output.includes("Shut the gate on danger toggle_gate=OK"));
+  assert.ok(world.position.z < 9);
+  assert.equal(scene.stats.gateToggles, 4);
+  world.client.write("entity_destroy", { entityIds: [102] });
+  await world.until(() => scene.stats.gateToggles === 5);
   world.command("pause");
   world.command("home");
   await world.until(() => world.messages.some(m => m.includes("arrived home")));

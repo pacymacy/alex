@@ -2,7 +2,7 @@ import { tendCrop } from "./farming.js";
 import { approachDrop, droppedItem } from "./drops.js";
 import { normalizeWaypointName } from "../runtime/waypoints.js";
 import { dimensionOf, samePoint } from "../runtime/memory.js";
-import { findNearbyHostiles, findBestFoodItem } from "./survival.js";
+import { burning, findNearbyHostiles, findBestFoodItem, shallowWater } from "./survival.js";
 import { disposable, itemCounts, freeSlots, remainingUses, worn } from "./inventory.js";
 import { failure, goals, stopControls, withinAction, asVec } from "./steps.js";
 import { mineBlock } from "./mining.js";
@@ -169,6 +169,16 @@ async function runAction(bot, action, context, steps) {
       return eatFood(bot, steps);
     case "surface":
       return surface(bot, action, steps);
+    case "cool_off": {
+      if (!burning(bot)) return;
+      if (!shallowWater(bot, action.position)) throw failure("DANGER_ABORT", "Water is no longer safe");
+      const { x, y, z } = action.position;
+      await steps.move(new goals.GoalNear(x, y, z, 0), 4000);
+      if (!await steps.until(() => !burning(bot) || bot.entity.isInWater, 700)) {
+        throw failure("DANGER_ABORT", "Did not reach water");
+      }
+      return;
+    }
     case "flee_hostiles":
       return fleeHostiles(bot, action, steps);
     case "guard":

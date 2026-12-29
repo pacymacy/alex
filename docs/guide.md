@@ -39,6 +39,8 @@ A good first world has accessible trees, stone and a safe food source near spawn
 
 Alex prefers stronger armor and replaces a plain worn piece at 10% durability or lower when it has a healthy spare. It can craft replacements for iron armor and shields. It leaves enchanted gear, elytra and other off-hand items in place. The number beside a tool in `!alex gear` is its remaining durability.
 
+At 12 health or below, a fed Alex can stop work and wait for natural regeneration if no immediate threat is present. It resumes at 18 health or after 15 seconds without improvement. Low oxygen or lava takes priority even during an escape. When burning, it can enter nearby shallow water with a solid floor. If a mob approaches while Alex is inside an intact shelter, it can shut its own gate and wait for the danger to pass.
+
 When food is scarce, Alex looks for ripe crops, melons, hay, stored food and ingredients it can cook. A nearby pond, a hoe and seeds let it start a garden with up to six new plots. It searches for sunlit soil within four blocks of water, clears grass, tills, replants and can turn bones into bone meal to speed growth. After eight unsuccessful patches of grass it pauses the seed search for 90 seconds. Crops still need time to grow.
 
 ### Default and Cave Dweller

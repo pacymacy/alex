@@ -76,3 +76,62 @@ test("clocked cancellation stops movement and releases path listeners", async ()
   assert.equal(bot.listenerCount("goal_reached"), 0);
   assert.equal(bot.listenerCount("path_update"), 0);
 });
+
+test("burning never sends Alex into deep water, magma, a blocked pool or a nearby hostile", async () => {
+  const { simulation } = await import("./support/simulation.js");
+  const { emergency } = await import("../src/minecraft/survival.js");
+  const sim = simulation();
+  const pool = new Vec3(4, 63, 0);
+  const floor = pool.offset(0, -1, 0);
+  const { bot, state, put } = sim;
+  bot.entity.metadata = [1];
+  put(pool, "water");
+  put(floor, "water");
+  put(floor.offset(0, -1, 0), "magma_block");
+  assert.equal(emergency(bot, state.area), null);
+  put(floor, "magma_block");
+  assert.equal(emergency(bot, state.area), null);
+  put(floor, "stone");
+  put(pool.offset(0, 1, 0), "stone");
+  assert.equal(emergency(bot, state.area), null);
+  put(pool.offset(0, 1, 0), "air");
+  state.area.blocked.push({ ...pool, until: Date.now() + 50000 });
+  assert.equal(emergency(bot, state.area), null);
+  state.area.blocked = [];
+  bot.entities[42] = { name: "zombie", position: new Vec3(8, 64, 0) };
+  assert.equal(emergency(bot, state.area), null);
+  delete bot.entities[42];
+  assert.equal(emergency(bot, state.area).type, "cool_off");
+  bot.entity.metadata = [0];
+  assert.equal(emergency(bot, state.area), null);
+});
+
+test("recovery waits stop on disabled regeneration, renewed danger or hunger", async () => {
+  const { simulation } = await import("./support/simulation.js");
+  const sim = simulation({ oak_log: 3 });
+  const { bot, state, step } = sim;
+  step();
+  bot.health = 8;
+  assert.equal(step().objective, "heal");
+  state.rest.changedAt -= 16000;
+  assert.equal(step().actions[0].type, "craft_item");
+  bot.health = 10;
+  assert.equal(step().objective, "heal");
+  bot.food = 15;
+  assert.notEqual(step().objective, "heal");
+  bot.food = 20;
+  bot.entities[42] = { name: "zombie", position: new Vec3(3, 64, 0) };
+  const { buildAutonomyPlan } = await import("../src/runtime/autonomy.js");
+  assert.equal(buildAutonomyPlan(bot, state).actions[0].type, "flee_hostiles");
+});
+
+test("a dig will not expose lava or magma directly below the target", async () => {
+  const { simulation } = await import("./support/simulation.js");
+  const { digRisk } = await import("../src/minecraft/mining.js");
+  const sim = simulation();
+  const target = new Vec3(2, 63, 0);
+  for (const hazard of ["lava", "magma_block", "bubble_column"]) {
+    sim.put(target.offset(0, -1, 0), hazard);
+    assert.ok(digRisk(sim.bot, target, sim.state.area));
+  }
+});

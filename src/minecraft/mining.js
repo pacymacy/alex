@@ -17,7 +17,7 @@ function expectedDrops(block) {
   return [block.name, ...(DROPS[block.name.replace(/^deepslate_/, "")] ?? [])];
 }
 
-const DIRECTIONS = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
+const DIRECTIONS = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]];
 
 export function digRisk(bot, pos, area) {
   const feet = bot.entity.position.floored();
@@ -34,9 +34,9 @@ export function digRisk(bot, pos, area) {
   }
   for (const [x, y, z] of DIRECTIONS) {
     const neighbor = bot.blockAt(pos.offset(x, y, z));
-    if (!neighbor || ["lava", "water", "bubble_column"].includes(neighbor.name) ||
+    if (!neighbor || ["lava", "water", "bubble_column", "magma_block", "fire", "soul_fire"].includes(neighbor.name) ||
         neighbor.getProperties?.().waterlogged === true) return "Liquid or unloaded neighbor";
-    if (y && /sand$|gravel|anvil|concrete_powder|chest|furnace|crafting_table|torch|pointed_dripstone/.test(neighbor.name)) {
+    if (y === 1 && /sand$|gravel|anvil|concrete_powder|chest|furnace|crafting_table|torch|pointed_dripstone/.test(neighbor.name)) {
       return "Falling or supported block above";
     }
   }
