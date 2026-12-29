@@ -1,8 +1,9 @@
+import { tendGarden } from "./garden.js";
 import { inventorySnapshot, nextEquipmentUpgrade } from "../minecraft/inventory.js";
 import { findNearbyHostiles, isDark, isNight, needsEscape } from "../minecraft/survival.js";
 import { nearbyPlacement } from "../minecraft/placement.js";
 import { newDimension, point, dimensionOf } from "./memory.js";
-import { complete, pursue, isBlocked } from "./objectives.js";
+import { complete, pursue, isBlocked, cooldown } from "./objectives.js";
 import { production } from "./production.js";
 import { beaconAt, shelterAt, findSite, workOnStructure, inspectStructure } from "./builds.js";
 import { createSurvey, DIAMOND, plan, travel, reconcileStations, tunnelStep } from "./resources.js";
@@ -177,6 +178,8 @@ function chooseProject(ctx) {
   const storage = stash(ctx);
   if (storage) return choose("storage", "Organize supplies", "Keep room for drops.", storage);
   if (bot.entity.position.distanceTo(home) > 55) return goHome(ctx, "Reached the exploration boundary.");
+  const garden = tendGarden(ctx, inv.food < foodTarget);
+  if (garden) return choose("garden", "Grow food", "Maintain a renewable food supply.", garden);
   if (inv.food >= foodTarget) done("food", "Stock food");
   else {
     const food = shop.food();
@@ -270,6 +273,8 @@ function chooseProject(ctx) {
       if (next) return choose("coal", "Stock fuel", "Keep the furnace running.", next);
     }
   }
+  const expand = tendGarden(ctx, true);
+  if (expand) return choose("garden", "Grow food", "Plant crops beside water.", expand);
   if (shop.ironPick && !shop.has(["diamond_pickaxe", "netherite_pickaxe"])) {
     const next = shop.count("diamond") >= 3 ? shop.make("diamond_pickaxe") : survey.mine(DIAMOND);
     if (next) return choose("diamond", "Reach diamond tools", "Upgrade the mining kit.", next);
@@ -310,5 +315,15 @@ export function buildAutonomyPlan(bot, state) {
   for (const s of area.structures) {
     if (bot.entity.position.distanceTo(s) <= 16) inspectStructure(bot, s);
   }
-  return safety(ctx) ?? chooseProject(ctx);
+  const urgent = safety(ctx);
+  if (urgent) return urgent;
+  const next = chooseProject(ctx);
+  const retry = cooldown(area, next);
+  if (!retry) return next;
+  const wait = plan("Retry later after " + retry.reason, { type: "wait", ms: 500 });
+  const alternate = ["NO_PATH", "PLACEMENT_FAILED", "NO_RECIPE"].includes(retry.reason)
+    ? surveyNext(ctx) : wait;
+  const fallback = cooldown(area, alternate) ? wait : alternate;
+  area.current.next = fallback.summary;
+  return { ...fallback, objective: next.objective };
 }

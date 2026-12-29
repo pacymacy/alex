@@ -54,7 +54,11 @@ export async function useChest(bot, action, area, steps) {
   const chest = await steps.do(() => bot.openContainer(block));
   try {
     // Don't touch adjacent player storage joined to a chest after placement.
-    if (chest.inventoryStart !== 27) throw failure("DANGER_ABORT", "Expected a single chest");
+    if (chest.inventoryStart !== 27) {
+      record.items = {};
+      record.checkedAt = null;
+      throw failure("DANGER_ABORT", "Expected a single chest");
+    }
     updateChest(record, chest);
     if (action.type === "inspect_chest") return;
     const deposit = action.type === "store_items";
@@ -72,7 +76,7 @@ export async function useChest(bot, action, area, steps) {
     }
   } finally {
     if (bot.currentWindow === chest) {
-      updateChest(record, chest);
+      if (chest.inventoryStart === 27) updateChest(record, chest);
       chest.close();
     }
   }

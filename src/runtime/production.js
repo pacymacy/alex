@@ -1,3 +1,4 @@
+import { forage } from "./garden.js";
 import { isFood } from "../minecraft/survival.js";
 import { SMELTS } from "../minecraft/workshop.js";
 import { isBlocked } from "./objectives.js";
@@ -11,6 +12,7 @@ const PLANKS = WOODS.map(w => w.plank);
 const RECIPES = {
   crafting_table: { planks: 4 },
   stick: { planks: 2 },
+  wooden_hoe: { planks: 2, stick: 2 },
   wooden_pickaxe: { planks: 3, stick: 2 },
   stone_pickaxe: { cobble: 3, stick: 2 },
   stone_axe: { cobble: 3, stick: 2 },
@@ -140,8 +142,7 @@ export function production(ctx) {
     if (count("hay_block")) return craft("wheat", 9);
     const cookable = Object.keys(SMELTS).find(i => count(i) && isFood(bot, SMELTS[i]));
     if (cookable && furnace && has(FUEL) && !furnace.batch) return smelt(cookable);
-    return survey.mine(["melon", "hay_block"], 20) ??
-      survey.mine(["carrots", "potatoes", "wheat"], 20, b => Number(b.getProperties?.().age) === 7);
+    return forage(ctx) ?? survey.mine(["melon", "hay_block"], 20);
   }
 
   return { make, setup, craft, fuel, smelt, food, planks, iron, retrieve, count, has,

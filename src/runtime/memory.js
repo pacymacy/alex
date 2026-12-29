@@ -20,7 +20,7 @@ export function samePoint(a, b) {
 
 export function newDimension() {
   return {
-    stations: [], chests: [], structures: [], resources: [], blocked: [],
+    stations: [], chests: [], structures: [], garden: [], resources: [], blocked: [],
     current: null, history: [], milestones: {}, lastDeath: null
   };
 }

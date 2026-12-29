@@ -25,15 +25,57 @@ export function isBlocked(area, position) {
   return area.blocked.some(p => p.until > Date.now() && samePoint(p, position));
 }
 
-export function recordResults(area, plan, results) {
+function actionKey(action) {
+  const pos = action.position ?? action;
+  return [action.type, action.item ?? action.block ?? action.name, pos.x, pos.y, pos.z].join("|");
+}
+
+export function cooldown(area, plan) {
+  const key = actionKey(plan.actions[0]);
+  return area.retries?.find(r => r.key === key && r.retryAfter > Date.now());
+}
+
+export function recordResults(area, plan, results, source = "auto") {
   const objective = area.current?.id === plan.objective ? area.current : null;
   for (const [index, result] of results.entries()) {
     if (result.reasonCode === "CANCELLED") continue;
     const action = plan.actions[index];
+    const stats = area.stats ??= { since: Date.now(), ok: 0, failed: 0, reasons: {}, actions: {} };
+    stats[result.ok ? "ok" : "failed"]++;
+    stats.actions[action.type] = (stats.actions[action.type] ?? 0) + 1;
+    if (!result.ok) stats.reasons[result.reasonCode] = (stats.reasons[result.reasonCode] ?? 0) + 1;
+    if (source === "auto") {
+      const key = actionKey(action);
+      const retries = area.retries ??= [];
+      const previous = retries.find(r => r.key === key);
+      area.retries = retries.filter(r => r.key !== key && r.retryAfter > Date.now() - 300000);
+      if (!result.ok) {
+        const attempts = (previous?.attempts ?? 0) + 1;
+        const delay = attempts < 2 ? 0 : Math.min(120000, 5000 * 2 ** (attempts - 2));
+        area.retries.unshift({ key, attempts, reason: result.reasonCode, retryAfter: Date.now() + delay });
+        area.retries.splice(20);
+      }
+    }
+    if (result.ok && action.type === "mine_block" && action.position) {
+      area.resources = area.resources.filter(pos => !samePoint(pos, action.position));
+    }
     if (objective) {
       objective.lastResult = result.reasonCode;
       if (result.ok) objective.steps++;
       else objective.failures++;
+    }
+    if (result.ok && ["plant", "harvest"].includes(action.type) && action.crop !== "sweet_berry_bush") {
+      area.garden ??= [];
+      let plot = area.garden.find(p => samePoint(p, action.position));
+      if (!plot && area.garden.length < 24) {
+        plot = { ...point(action.position), crop: action.crop, harvests: 0 };
+        area.garden.push(plot);
+      }
+      if (plot) {
+        plot.status = action.type === "plant" ? "growing" : "empty";
+        plot.lastTended = Date.now();
+        if (action.type === "harvest") plot.harvests++;
+      }
     }
     if (action.type === "place_block" && action.block === "torch") area.lastLightAt = Date.now();
     const position = action.position ?? (["move_to", "survey"].includes(action.type) ? action : null);

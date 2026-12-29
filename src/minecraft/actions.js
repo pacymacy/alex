@@ -1,3 +1,4 @@
+import { tendCrop } from "./farming.js";
 import { normalizeWaypointName } from "../runtime/waypoints.js";
 import { dimensionOf } from "../runtime/memory.js";
 import { findNearbyHostiles, findBestFoodItem } from "./survival.js";
@@ -74,6 +75,10 @@ async function runAction(bot, action, context, steps) {
       const { x, y, z } = asVec(action);
       return steps.move(new goals.GoalNear(x, y, z, action.radius ?? 1), action.timeoutMs);
     }
+    case "plant":
+    case "harvest":
+    case "gather_seeds":
+      return tendCrop(bot, action, steps);
     case "mine_block":
       return mineBlock(bot, action, area, steps);
     case "attack_nearest": {
@@ -120,6 +125,8 @@ async function runAction(bot, action, context, steps) {
       return steps.sleep(action.ms);
     case "eat_food":
       return eatFood(bot, steps);
+    case "surface":
+      return surface(bot, action, steps);
     case "flee_hostiles":
       return fleeHostiles(bot, action, steps);
     case "goto_waypoint":
@@ -142,6 +149,37 @@ async function eatFood(bot, steps) {
   await steps.do(() => bot.consume());
   if (!await steps.until(() => bot.food > food || (itemCounts(bot.inventory.items())[item.name] ?? 0) < before)) {
     throw failure("NO_DROP", "Food not consumed");
+  }
+}
+
+async function surface(bot, action, steps) {
+  bot.setControlState("jump", true);
+  try {
+    if (action.lava) {
+      // Turn toward the nearest dry landing before swimming out.
+      const origin = bot.entity.position.floored();
+      const sites = [];
+      for (let x = -5; x <= 5; x++) {
+        for (let z = -5; z <= 5; z++) {
+          const pos = origin.offset(x, 0, z);
+          const base = bot.blockAt(pos);
+          if (base?.boundingBox !== "block" || /magma|cactus|campfire/.test(base.name)) continue;
+          if (!["air", "cave_air"].includes(bot.blockAt(pos.offset(0, 1, 0))?.name)) continue;
+          if (!["air", "cave_air"].includes(bot.blockAt(pos.offset(0, 2, 0))?.name)) continue;
+          sites.push(pos);
+        }
+      }
+      sites.sort((a, b) => a.distanceTo(origin) - b.distanceTo(origin));
+      if (sites.length) {
+        await steps.do(() => bot.lookAt(sites[0].offset(0.5, 1.5, 0.5), true));
+        bot.setControlState("forward", true);
+      }
+    }
+    const escaped = await steps.until(() => action.lava ? !bot.entity.isInLava :
+      !bot.entity.isInWater || bot.oxygenLevel > 15, 4500);
+    if (!escaped) throw failure("DANGER_ABORT", "Still submerged");
+  } finally {
+    if (!steps.signal.aborted) bot.clearControlStates();
   }
 }
 

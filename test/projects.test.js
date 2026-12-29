@@ -118,3 +118,49 @@ test("manual and disabled autonomy never claim an objective", () => {
   assert.equal(buildAutonomyPlan(bot, state), null);
   assert.equal(state.area.current, null);
 });
+
+test("Alex starts a waterside plot, harvests only ripe crops and replants", () => {
+  const sim = simulation({ wooden_pickaxe: 1, wooden_hoe: 1, wheat_seeds: 2 });
+  const { bot, state, put } = sim;
+  sim.step();
+  put(new Vec3(6, 63, 0), "water");
+  const plant = buildAutonomyPlan(bot, state);
+  assert.equal(plant.actions[0].type, "plant");
+  const pos = plant.actions[0].position;
+  recordResults(state.area, plant, [{ ok: true, reasonCode: "OK" }]);
+  assert.equal(state.area.garden.length, 1);
+  put(pos, "wheat");
+  put({ ...pos, y: pos.y - 1 }, "farmland");
+  const original = bot.blockAt;
+  let age = 3;
+  bot.blockAt = p => ({ ...original(p), getProperties: () => ({ age }) });
+  assert.notEqual(buildAutonomyPlan(bot, state).actions[0].type, "harvest");
+  age = 7;
+  const harvest = buildAutonomyPlan(bot, state);
+  assert.equal(harvest.actions[0].type, "harvest");
+  recordResults(state.area, harvest, [{ ok: true, reasonCode: "OK" }]);
+  assert.equal(state.area.garden[0].harvests, 1);
+  put(pos, "air");
+  assert.deepEqual(buildAutonomyPlan(bot, state).actions[0].position, pos);
+});
+
+test("construction batches trips to the quarry and resumes a partially built shelter", () => {
+  const sim = simulation();
+  sim.seed();
+  for (let i = 0; i < 160; i++) sim.step();
+  const build = sim.trace.findIndex(s => s.startsWith("Build Field shelter"));
+  const quarry = sim.trace.slice(build).join(", ");
+  assert.match(quarry, /(?:Collect stone, ){14}/);
+  assert.match(quarry, /Build Field shelter 10\/47/);
+});
+
+test("safety checks take priority over a multi-step project", () => {
+  const sim = simulation();
+  sim.seed();
+  sim.step();
+  const plan = buildAutonomyPlan(sim.bot, sim.state);
+  sim.bot.entities = { 2: { name: "creeper", position: new Vec3(4, 64, 0), type: "hostile" } };
+  assert.equal(buildAutonomyPlan(sim.bot, sim.state).actions[0].type, "flee_hostiles");
+  sim.bot.entities = {};
+  assert.equal(buildAutonomyPlan(sim.bot, sim.state).objective, plan.objective);
+});

@@ -60,7 +60,7 @@ export async function mineBlock(bot, action, area, steps) {
   const room = bot.inventory.items().some(i => drops.includes(i.name) && i.count < i.stackSize);
   if (!freeSlots(bot) && !room) throw failure("INVENTORY_FULL", "No space for drops");
   const tool = harvestTool(bot, block);
-  await steps.approach(block, action.timeoutMs);
+  const face = await steps.approach(block, action.timeoutMs);
   const risk = digRisk(bot, pos, area);
   if (risk || findNearbyHostiles(bot, 6).length) throw failure("DANGER_ABORT", risk ?? "Hostiles nearby");
   if (tool && bot.heldItem !== tool) await steps.do(() => bot.equip(tool, "hand"));
@@ -71,7 +71,7 @@ export async function mineBlock(bot, action, area, steps) {
     throw failure("CANNOT_DIG", "Block unavailable");
   }
   const before = itemCounts(bot.inventory.items());
-  await steps.do(() => bot.dig(block, true, "raycast"));
+  await steps.do(() => bot.dig(block, true, face));
   if (bot.blockAt(pos)?.name === block.name) throw failure("CANNOT_DIG", "Block still present");
   if (bot.game.gameMode === "creative" || action.clearOnly) return;
   const collected = () => {

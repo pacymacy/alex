@@ -51,9 +51,11 @@ export async function placeBlock(bot, action, area, steps) {
     .filter(face => solid(bot.blockAt(pos.plus(face))));
   if (!faces.length) throw failure("PLACEMENT_FAILED", "No solid support");
   const goal = new goals.GoalPlaceBlock(pos, bot.world, { range: 4.25, faces });
-  await steps.move(goal, 12000);
-  const head = bot.entity.position.offset(0, bot.entity.eyeHeight ?? 1.62, 0);
-  const hit = goal.getFaceAndRef(head);
+  const hit = await steps.align(goal, () => {
+    if (goal.isStandingIn(bot.entity.position.floored())) return null;
+    const head = bot.entity.position.offset(0, bot.entity.eyeHeight ?? 1.62, 0);
+    return goal.getFaceAndRef(head);
+  }, 12000);
   if (!hit || !available(bot, pos, name) || goal.isStandingIn(bot.entity.position.floored())) {
     throw failure("PLACEMENT_FAILED", "Placement obstructed");
   }

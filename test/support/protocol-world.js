@@ -99,6 +99,7 @@ export function scriptedWorld(world) {
     if (!item || !data.foodsByName[item.name]) return;
     slot(held, item.name, item.count - 1);
     world.health(20, 20);
+    client.write("entity_status", { entityId: client.id, entityStatus: 9 });
     stats.snacks++;
   });
   return { give, slot, setBlock, blocks, containers, inventory, stats };

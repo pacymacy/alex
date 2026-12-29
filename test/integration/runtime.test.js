@@ -99,3 +99,37 @@ test("Alex crafts from logs, operates its table and opens its own chest", async 
   assert.ok(fixture.stats.opens >= 3);
   assert.doesNotMatch(world.output, /UNKNOWN_ERROR|NO_RECIPE|TIMEOUT/);
 });
+
+test("threats interrupt ongoing work, trigger flight and leave the loop responsive", async t => {
+  const world = await startWorld(t);
+  world.mob("creeper", { x: 8.5, y: 64, z: 11 });
+  await world.until(() => world.output.includes("flee_hostiles=OK"), 10000);
+  assert.ok(Math.hypot(world.position.x - 8.5, world.position.z - 11) > 10);
+  world.command("pause");
+  await world.until(() => world.messages.some(m => m.includes("[alex] paused")));
+});
+
+test("Alex equips armor, keeps an occupied off-hand and records durability", async t => {
+  const world = await startWorld(t);
+  world.slot(9, "iron_chestplate", 1);
+  world.slot(10, "shield", 1);
+  world.slot(45, "totem_of_undying", 1);
+  await world.until(() => world.output.includes("equip_gear=OK"));
+  world.command("gear");
+  await world.until(() => world.messages.some(m => m.includes("torso=iron_chestplate(240)")));
+  assert.match(world.messages.find(m => m.includes("torso=")), /off-hand=totem_of_undying/);
+});
+
+test("food consumption happens before work and the menu stays responsive", async t => {
+  const world = await startWorld(t);
+  const { scriptedWorld } = await import("../support/protocol-world.js");
+  const fixture = scriptedWorld(world);
+  fixture.give("pufferfish");
+  fixture.give("bread");
+  world.health(10, 12);
+  await world.until(() => world.output.includes("eat_food=OK"));
+  assert.equal(fixture.stats.snacks, 1);
+  assert.ok(fixture.inventory.some(i => i?.name === "pufferfish"));
+  world.command("status");
+  await world.until(() => world.messages.some(m => m.includes("food=20")));
+});

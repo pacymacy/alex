@@ -46,3 +46,33 @@ test("failed prerequisites prevent later actions from running", async () => {
   assert.equal(result.length, 1);
   assert.equal(result[0].reasonCode, "NO_TARGET");
 });
+
+test("low oxygen takes priority over combat and stops jumping on recovery", async () => {
+  const { emergency } = await import("../src/minecraft/survival.js");
+  let cleared = false;
+  const bot = {
+    oxygenLevel: 4, entity: { isInWater: true, position: new Vec3(0, 60, 0) },
+    setControlState(control, enabled) {
+      assert.equal(control, "jump");
+      assert.equal(enabled, true);
+      this.oxygenLevel = 18;
+    },
+    clearControlStates() { cleared = true; }
+  };
+  const action = emergency(bot);
+  assert.equal(action.type, "surface");
+  assert.ok((await executeActions(bot, [action], {}))[0].ok);
+  assert.ok(cleared);
+  assert.equal(emergency(bot), null);
+});
+
+test("clocked cancellation stops movement and releases path listeners", async () => {
+  const { EventEmitter } = await import("node:events");
+  const bot = Object.assign(new EventEmitter(), {
+    entity: { position: new Vec3(0, 64, 0) }, pathfinder: { setGoal() {} }
+  });
+  const result = await executeActions(bot, [{ type: "move_to", x: 10, y: 64, z: 10, timeoutMs: 20 }], {});
+  assert.equal(result[0].reasonCode, "TIMEOUT");
+  assert.equal(bot.listenerCount("goal_reached"), 0);
+  assert.equal(bot.listenerCount("path_update"), 0);
+});

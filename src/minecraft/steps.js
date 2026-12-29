@@ -18,7 +18,10 @@ export function stopControls(bot) {
   bot.clearControlStates?.();
   if (bot.targetDigBlock) bot.stopDigging();
   if (bot.usingHeldItem) bot.deactivateItem();
-  if (bot.currentWindow) bot.closeWindow(bot.currentWindow);
+  if (bot.currentWindow) {
+    if (bot.currentWindow.close) bot.currentWindow.close();
+    else bot.closeWindow(bot.currentWindow);
+  }
 }
 
 // One action has a single deadline across navigation, interactions and confirmation.
@@ -54,12 +57,33 @@ export async function withinAction(bot, parent, timeoutMs, run) {
         return true;
       },
       move: (goal, ms = 20000) => moveToGoal(bot, goal, ms, signal),
+      async align(goal, check, ms = 16000) {
+        // Pathfinder tests the center of a grid cell. Actual arrival can be
+        // offset enough to miss a face, so try a different cell if necessary.
+        const end = Date.now() + ms;
+        const excluded = [];
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const hit = check();
+          if (hit) return hit;
+          const feet = bot.entity.position.floored();
+          excluded.push(feet, feet.offset(0, 1, 0));
+          const approach = new goals.GoalCompositeAll([
+            goal,
+            ...excluded.map(p => new goals.GoalInvert(new goals.GoalBlock(p.x, p.y, p.z)))
+          ]);
+          await steps.move(approach, Math.max(1, end - Date.now()));
+        }
+        const result = check();
+        if (!result) throw failure("NO_PATH", "No clear interaction angle");
+        return result;
+      },
       async approach(block, ms = 16000) {
         const goal = new goals.GoalLookAtBlock(block.position, bot.world, { reach: 4.25 });
-        await steps.move(goal, ms);
+        const hit = await steps.align(goal, () => visibleFace(bot, block.position), ms);
         if (bot.blockAt(block.position)?.type !== block.type) {
           throw failure("BLOCK_NOT_FOUND", "Target changed while approaching");
         }
+        return hit;
       }
     };
     return await Promise.race([cancelled, run(steps)]);
@@ -103,4 +127,22 @@ function moveToGoal(bot, goal, timeoutMs, signal) {
       finish(error);
     }
   });
+}
+
+const FACES = [
+  new Vec3(0, -1, 0), new Vec3(0, 1, 0), new Vec3(0, 0, -1),
+  new Vec3(0, 0, 1), new Vec3(-1, 0, 0), new Vec3(1, 0, 0)
+];
+
+export function visibleFace(bot, position) {
+  const head = bot.entity.position.offset(0, bot.entity.eyeHeight ?? 1.62, 0);
+  const center = position.offset(0.5, 0.5, 0.5);
+  if (center.distanceTo(head) > 4.8) return null;
+  for (const face of FACES) {
+    const target = center.plus(face.scaled(0.5));
+    if (target.minus(head).dot(face) >= 0) continue;
+    const hit = bot.world.raycast(head, target.minus(head).normalize(), 4.5);
+    if (hit?.position.equals(position)) return FACES[hit.face];
+  }
+  return null;
 }

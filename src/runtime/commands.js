@@ -21,7 +21,7 @@ export function personality(config, active, allowHotSwap) {
 }
 
 const HELP = {
-  main: "status | why | journal | inv | gear | chests | builds | wp | home | come | follow | pause | resume | tick | goal | auto | mode | persona | safety | save",
+  main: "status | why | stats | journal | inv | gear | chests | builds | garden | wp | home | come | follow | pause | resume | tick | goal | auto | mode | persona | safety | save",
   wp: "wp set/goto/del/info <name> | wp list",
   persona: "persona list | set <default|cave_dweller> | stage | lock | unlock",
   goals: "goal <task> uses the model. mode auto resumes projects. auto on/off toggles projects. pause stops work."
@@ -68,6 +68,11 @@ export async function handleCommand(runtime, text, reply) {
       return reply("resumed");
     case "status":
       return reply(`paused=${state.paused} safety=${state.safetyEnabled} auto=${state.autonomyEnabled} mode=${state.goalMode} hp=${Math.round(bot.health)} food=${bot.food} hostiles=${findNearbyHostiles(bot).length} deaths=${memory.data.deaths} ${state.personality.stage} ${auto ? area.current?.label ?? "planning" : state.goal}`);
+    case "stats": {
+      const stats = area.stats;
+      const model = runtime.planner.status();
+      return reply(`OK=${stats?.ok ?? 0} failed=${stats?.failed ?? 0} deaths=${memory.data.deaths} planner=${model.provider} calls left=${model.remaining}/${model.budget} ${list(stats?.reasons ?? {})}`);
+    }
     case "why":
     case "plan":
       return reply(auto ? describeObjective(area) : `${state.goal}. ${state.lastPlanSummary}`);
@@ -82,6 +87,8 @@ export async function handleCommand(runtime, text, reply) {
         .concat(inv.tools.map(describe)));
     case "chests":
       return page(area.chests.flatMap(chest => [`@${coords(chest)} ${chest.checkedAt ? "last seen" : "unchecked"}`, ...list(chest.items).split(", ")]));
+    case "garden":
+      return page((area.garden ?? []).map(p => `${p.crop} @${coords(p)} ${p.status} harvested=${p.harvests}`));
     case "builds":
       return page([...area.structures.map(s => `${s.label} @${coords(s)} ${s.confirmed}/${s.blocks.length} ${s.status}`),
         ...area.stations.map(s => `${s.name} @${coords(s)}`), ...area.chests.map(s => `chest @${coords(s)}`)]);

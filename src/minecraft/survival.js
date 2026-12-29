@@ -31,6 +31,7 @@ export function findNearbyHostiles(bot, maxDistance = 12) {
 export function needsEscape(bot, threats = findNearbyHostiles(bot)) {
   return threats.some(({ name, distance }) =>
     distance <= 5 ||
+    (distance <= 12 && ["skeleton", "stray", "pillager", "witch", "bogged", "blaze"].includes(name)) ||
     (distance <= 8 && (name === "creeper" || threats.length >= 2)) ||
     name === "warden" || name === "wither" || bot.health <= 12
   );
@@ -88,4 +89,14 @@ export function survivalMovements(bot, Movements) {
     if (id) moves.blocksToAvoid.add(id);
   }
   return moves;
+}
+
+export function emergency(bot) {
+  if (bot.entity?.isInLava || (bot.entity?.isInWater && bot.oxygenLevel <= 10)) {
+    return { type: "surface", lava: Boolean(bot.entity.isInLava) };
+  }
+  const threats = findNearbyHostiles(bot, 14);
+  if (!needsEscape(bot, threats)) return null;
+  const radius = threats.some(t => ["skeleton", "stray", "pillager", "warden"].includes(t.name)) ? 16 : 12;
+  return { type: "flee_hostiles", maxDistance: 14, fleeDistance: radius, durationMs: 6500 };
 }

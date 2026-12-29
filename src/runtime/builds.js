@@ -84,6 +84,18 @@ export function workOnStructure(ctx, structure) {
   const next = missing.find(p => !isBlocked(area, p));
   if (!next) return null;
   const materials = MATERIALS.concat(Object.keys(inv.items).filter(k => k.endsWith("_planks")));
+  // Gather a batch before travelling back. A fixed target prevents one
+  // extra quarry trip after every placement.
+  const available = materials.reduce((sum, item) => sum + shop.count(item), 0);
+  if (!available && !next.name) {
+    structure.batchTarget = Math.min(16, missing.filter(p => !p.name).length);
+  }
+  if (structure.batchTarget > available && !next.name && inv.free > 1) {
+    const supplies = shop.retrieve(MATERIALS, structure.batchTarget - available) ??
+      survey.mine(["stone", "deepslate"]);
+    if (supplies) return supplies;
+  }
+  structure.batchTarget = 0;
   const preferred = materials.sort((a, b) => shop.count(b) - shop.count(a))[0];
   if (!next.name && shop.count(preferred)) next.name = preferred;
   if (!next.name || !shop.count(next.name)) {

@@ -1,6 +1,6 @@
 import pathfinder from "mineflayer-pathfinder";
 import { executeActions, safeChat, hasEdibleFood } from "../minecraft/actions.js";
-import { findNearbyHostiles, needsEscape, survivalMovements } from "../minecraft/survival.js";
+import { emergency, survivalMovements } from "../minecraft/survival.js";
 import { buildObservation } from "../minecraft/observe.js";
 import { failure, stopControls } from "../minecraft/steps.js";
 import { buildAutonomyPlan, listPersonalities } from "./autonomy.js";
@@ -66,13 +66,13 @@ export function startSession(bot, config, planner, memory) {
       config, state, signal, persistWaypoints: memory.save
     });
     state.lastResults = results;
-    recordResults(area, plan, results);
+    recordResults(area, plan, results, source);
     console.log(`[alex] #${state.tickCount} ${state.personality.stage} ${state.lastPlanSummary.slice(0, 140)} ${results.map(r => r.type + "=" + r.reasonCode).join(" ")}`);
     return results;
   }
 
   async function manual(action, success, reply) {
-    if (state.safetyEnabled && needsEscape(bot)) return reply("waiting for danger to pass");
+    if (state.safetyEnabled && emergency(bot)) return reply("waiting for danger to pass");
     const previous = current;
     interrupt();
     const id = requestId;
@@ -85,22 +85,23 @@ export function startSession(bot, config, planner, memory) {
 
   function escape() {
     if (!state.safetyEnabled || current?.source === "escape" || Date.now() - lastFlee < 1200) return;
-    if (!needsEscape(bot, findNearbyHostiles(bot))) return;
+    const danger = emergency(bot);
+    if (!danger) return;
     if (state.busy) {
       interrupt("DANGER_ABORT");
       return;
     }
     lastFlee = Date.now();
     return run("escape", signal => act("safety", {
-      summary: "Escaping nearby hostiles",
-      actions: [{ type: "flee_hostiles", maxDistance: 12, fleeDistance: 11, durationMs: 6000 }]
+      summary: danger.type === "surface" ? "Get out of liquid" : "Escaping nearby hostiles",
+      actions: [danger]
     }, signal));
   }
 
   async function tick(force = false) {
     if (!state.ready || closing || state.busy || (state.paused && !force)) return;
     state.tickCount++;
-    if (state.safetyEnabled && needsEscape(bot)) return escape();
+    if (state.safetyEnabled && emergency(bot)) return escape();
     await run("tick", async signal => {
       if (state.safetyEnabled && bot.food < 20 && (bot.food <= 15 || bot.health <= 15) && hasEdibleFood(bot)) {
         return act("safety", { summary: "Restoring hunger", actions: [{ type: "eat_food" }] }, signal);
