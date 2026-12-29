@@ -74,16 +74,20 @@ export async function startWorld(t, overrides = {}, {
   const capture = chunk => { output = (output + chunk).slice(-6000); };
   child.stdout.on("data", capture);
   child.stderr.on("data", capture);
-  const [client] = await joined.catch(() => { throw new Error("Join failed\n" + output); });
+  let [client] = await joined.catch(() => { throw new Error("Join failed\n" + output); });
   const messages = [];
   let pos = spawnPoint.clone();
   const track = packet => { pos = new Vec3(packet.x, packet.y, packet.z); };
-  client.on("position", track);
-  client.on("position_look", track);
-  client.on("chat_message", ({ message }) => messages.push(message));
-  client.on("chat_command", ({ command }) => messages.push("/" + command));
   const world = {
-    child, cwd, client, messages, version,
+    child, cwd, messages, version,
+    get client() { return client; },
+    async disconnectAndRejoin() {
+      const reconnect = once(server, "playerJoin", { signal: AbortSignal.timeout(12000) });
+      client.socket.destroy();
+      [client] = await reconnect;
+      pos = spawnPoint.clone();
+      await spawnClient();
+    },
     terrain: location => terrainAt(location.y, soilDepth, bottom),
     get position() { return pos; },
     get output() { return output; },
@@ -142,22 +146,30 @@ export async function startWorld(t, overrides = {}, {
       });
     }
   };
-  client.write("login", { ...data.loginPacket, entityId: client.id, gameMode: 0, isFlat: true });
   const chunkData = flatChunk(version, data, soilDepth, bottom);
-  const heightmaps = data.version[">="]("1.21.5") ? [] : nbt.comp({});
-  for (let x = -radius; x <= radius; x++) {
-    for (let z = -radius; z <= radius; z++) {
-      client.write("map_chunk", {
-        x, z, heightmaps, chunkData, blockEntities: [],
-        // Y 64..79 is section 8 above -64, plus the border section.
-        skyLightMask: daylight ? [[0, 512]] : [], blockLightMask: [], emptySkyLightMask: [], emptyBlockLightMask: [],
-        skyLight: daylight ? [Buffer.alloc(2048, 255)] : [], blockLight: []
-      });
+  async function spawnClient() {
+    const first = messages.length;
+    client.on("position", track);
+    client.on("position_look", track);
+    client.on("chat_message", ({ message }) => messages.push(message));
+    client.on("chat_command", ({ command }) => messages.push("/" + command));
+    client.write("login", { ...data.loginPacket, entityId: client.id, gameMode: 0, isFlat: true });
+    const heightmaps = data.version[">="]("1.21.5") ? [] : nbt.comp({});
+    for (let x = -radius; x <= radius; x++) {
+      for (let z = -radius; z <= radius; z++) {
+        client.write("map_chunk", {
+          x, z, heightmaps, chunkData, blockEntities: [],
+          // Y 64..79 is section 8 above -64, plus the border section.
+          skyLightMask: daylight ? [[0, 512]] : [], blockLightMask: [], emptySkyLightMask: [], emptyBlockLightMask: [],
+          skyLight: daylight ? [Buffer.alloc(2048, 255)] : [], blockLight: []
+        });
+      }
     }
+    world.teleport();
+    client.write("held_item_slot", { slot: 0 });
+    world.health();
+    await world.until(() => messages.slice(first).some(s => s.includes("online")));
   }
-  world.teleport();
-  client.write("held_item_slot", { slot: 0 });
-  world.health();
-  await world.until(() => messages.some(s => s.includes("online")));
+  await spawnClient();
   return world;
 }

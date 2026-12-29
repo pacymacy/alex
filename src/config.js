@@ -91,6 +91,7 @@ export async function loadConfig(customPath) {
       enabled: asBoolean(autonomy.enabled, true),
       sleepWhenAlone: asBoolean(autonomy.sleepWhenAlone, true),
       deepMining: asBoolean(autonomy.deepMining, true),
+      reconnectAttempts: asInteger(autonomy.reconnectAttempts, 3, 0, 5),
       goalMode: normalizeGoalMode(autonomy.goalMode),
       personality: normalizePersonalityConfig(
         isRecord(autonomy.personality) ? autonomy.personality : {},

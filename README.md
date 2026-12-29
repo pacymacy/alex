@@ -48,6 +48,7 @@ For a separate config file, use `npm start -- config/second.local.json`. The doc
 - **Manages supplies.** Uses recorded single chests it placed, stores surplus, withdraws materials and tries to leave a spare stone pickaxe, eight torches and three bread at base. It can harvest ripe crops, replant and start plots near water.
 - **Tends trees.** Recognizes simple trunks with a canopy, collects nearby apples or saplings and can replant on the original soil away from camp.
 - **Remembers progress.** Saves positions, inventory, equipment, chest snapshots, workstations, gardens, tree plots, individual building blocks, objectives, failures and milestones across restarts.
+- **Recovers from network drops.** After a successful spawn, it can retry a dropped connection three times and preserve a pause. A server kick ends the session.
 
 These are capabilities with prerequisites. Terrain, food availability, pathfinding, server rules and combat still matter. Alex can get stuck or die. The local planner has a defined set of survival projects and a bounded exploration area. It does not complete the entire game.
 

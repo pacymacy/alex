@@ -32,6 +32,8 @@ The duration test prints a JSON report every minute and at shutdown. The process
 
 The challenge removes a shelter block, switches to night, introduces a zombie, pauses and resumes work, adds a surplus stack and restores nearby resources. It repeats that cycle at 90-second intervals between events. Longer runs also request a torch stockpile and remove selected pack items to exercise recovery. That loss is separate from the respawn integration test.
 
+The reconnect test drops an established socket, accepts a second login and checks the pause state, a saved waypoint and resumed work. Separate tests check the server kick, shutdown and retry limits.
+
 These fixtures do not model full vanilla server rules, terrain generation, mob AI, combat damage, claim plugins, authentication or real network lag. No successful test guarantees survival on a particular seed. Provider tests use stubbed requests and do not assess the quality of a live model.
 
 ### Optional independent pickup test

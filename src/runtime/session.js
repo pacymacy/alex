@@ -16,7 +16,7 @@ function report(error) {
   console.error("[alex]", error.message);
 }
 
-export function startSession(bot, config, planner, memory) {
+export function startSession(bot, config, planner, memory, controls) {
   const saved = memory.data.personality;
   const settings = config.autonomy.personality;
   const active = listPersonalities().includes(saved?.active) ? saved.active : settings.active;
@@ -27,7 +27,8 @@ export function startSession(bot, config, planner, memory) {
     deepMining: config.autonomy.deepMining,
     tickCount: 0, lastChatAt: 0, chatLog: [], lastPlanSummary: "", lastResults: [],
     waypoints: memory.data.waypoints, safetyEnabled: true,
-    personality: personality(config, active, saved?.allowHotSwap ?? settings.allowHotSwap)
+    personality: personality(config, active, saved?.allowHotSwap ?? settings.allowHotSwap),
+    ...controls
   };
   let current;
   let closing = false;
@@ -58,14 +59,15 @@ export function startSession(bot, config, planner, memory) {
   });
   bot.on("heldItemChanged", observeChanges);
   let previousHealth;
-  bot.on("health", () => {
+  function onHealth() {
     if (state.ready && state.safetyEnabled && current?.source === "tick" && bot.health > 0 &&
         bot.health <= 12 && bot.health < previousHealth && !bot.usingHeldItem) {
       interrupt("DANGER_ABORT");
     }
     previousHealth = bot.health;
     observeChanges();
-  });
+  }
+  bot.on("health", onHealth);
 
   function interrupt(reasonCode = "CANCELLED") {
     requestId++;
@@ -249,15 +251,13 @@ export function startSession(bot, config, planner, memory) {
     clearTimeout(observationTimer);
     bot.inventory?.off("updateSlot", observeChanges);
     bot.off("heldItemChanged", observeChanges);
-    bot.off("health", observeChanges);
+    bot.off("health", onHealth);
     if (state.ready && !bot.currentWindow) observe();
     if (state.ready) interrupt();
     state.ready = false;
+    // Let cancellation finish before the next connection can use this world.
+    await current?.promise?.catch(() => {});
     await memory.save();
   }
-  bot.once("end", () => {
-    close().catch(report);
-    console.log("[alex] Disconnected.");
-  });
   return { ...runtime, close };
 }

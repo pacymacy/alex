@@ -27,6 +27,8 @@ Run `npm run doctor` to validate settings, the data directory and any existing w
 
 A good first world has accessible trees, stone and a safe food source near spawn. Alex does best with a clear, flat building site. Start in daylight and use a separate test save. Terrain edits are real. There is no undo command or general player-claim detection.
 
+After a successful spawn, a dropped socket or keepalive timeout can trigger three attempts to rejoin, after 3, 6 and 12 seconds. Set `autonomy.reconnectAttempts` from 0 (off) to 5. Five minutes of stable play resets the allowance. A server kick, initial connection failure, rejected login or Ctrl+C stops Alex. During a reconnect, the process keeps the owner’s pause, mode, goal and safety settings, closes the old session and observes the world again. A new process starts with your config and saved world data.
+
 ## How a decision works
 
 1. Alex observes the current dimension, position, gear, food and known work sites. The safety loop can interrupt an active action if a nearby threat demands it.
