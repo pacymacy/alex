@@ -60,6 +60,17 @@ export async function withinAction(bot, parent, timeoutMs, run) {
         return true;
       },
       move: (goal, ms = 20000) => moveToGoal(bot, goal, ms, signal),
+      // Grass, crops and open gates have no full collision shape. Use
+      // actual eye distance and line of sight before asking for a move.
+      approachCell(pos, radius = 2) {
+        return steps.align(new goals.GoalNear(pos.x, pos.y, pos.z, radius), () => {
+          const eye = bot.entity.position.offset(0, bot.entity.eyeHeight ?? 1.62, 0);
+          const ray = pos.offset(0.5, 0.5, 0.5).minus(eye);
+          if (ray.norm() > 3.9) return false;
+          const hit = bot.world.raycast(eye, ray.normalize(), ray.norm());
+          return !hit || hit.position.equals(pos);
+        }, 12000);
+      },
       async align(goal, check, ms = 16000) {
         // Pathfinder tests the center of a grid cell. Actual arrival can be
         // offset enough to miss a face, so try a different cell if necessary.

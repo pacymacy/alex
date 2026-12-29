@@ -183,6 +183,7 @@ function renderBuilds(builds) {
       element("span", build.confirmed + " / " + bar.max + " blocks · " + format(build.status), "meta"),
       element("code", coord(build)));
     if (build.gate) info.append(element("span", format(build.gate.name) + (build.gate.open ? " open" : " closed"), "meta"));
+    if (build.bed) info.append(element("span", format(build.bed.name) + " · Nights slept " + build.bed.nights, "meta"));
     project.append(model(build), info);
     return project;
   }

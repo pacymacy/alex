@@ -1,4 +1,5 @@
 import { tendCrop } from "./farming.js";
+import { fitBed, shear, sleepInBed } from "./bed.js";
 import { approachDrop, droppedItem } from "./drops.js";
 import { normalizeWaypointName } from "../runtime/waypoints.js";
 import { dimensionOf, samePoint } from "../runtime/memory.js";
@@ -123,6 +124,12 @@ async function runAction(bot, action, context, steps) {
     }
     case "craft_item":
       return craftItem(bot, action, area, steps);
+    case "shear":
+      return shear(bot, action, steps);
+    case "fit_bed":
+      return fitBed(bot, action, area, steps);
+    case "sleep":
+      return sleepInBed(bot, action, area, steps);
     case "place_block":
       return placeBlock(bot, action, area, steps);
     case "toggle_gate": {
@@ -130,14 +137,10 @@ async function runAction(bot, action, context, steps) {
       if (!area.structures.some(s => samePoint(s.gate, pos) && s.gate.name === action.block)) {
         throw failure("DANGER_ABORT", "Unknown gate");
       }
-      await steps.move(new goals.GoalNear(pos.x, pos.y, pos.z, 2), 12000);
+      await steps.approachCell(pos, 1);
       const block = bot.blockAt(pos);
       if (block?.name !== action.block) throw failure("BLOCK_NOT_FOUND", "Missing gate");
       if (block.getProperties().open === action.open) return;
-      const eye = bot.entity.position.offset(0, bot.entity.eyeHeight ?? 1.62, 0);
-      const ray = pos.offset(0.5, 0.5, 0.5).minus(eye);
-      const hit = bot.world.raycast(eye, ray.normalize(), ray.norm());
-      if (hit && !hit.position.equals(pos)) throw failure("NO_PATH", "Gate obstructed");
       await steps.do(() => bot.activateBlock(block));
       if (!await steps.until(() => bot.blockAt(pos)?.getProperties().open === action.open)) {
         throw failure("PLACEMENT_FAILED", "Gate did not move");

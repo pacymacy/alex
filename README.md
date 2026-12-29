@@ -43,6 +43,7 @@ For a separate config file, use `npm start -- config/second.local.json`. The doc
 - **Upgrades equipment.** Works from wood through stone and iron, equips armor and a shield, tracks tool durability and can make a diamond pickaxe when it finds accessible diamonds.
 - **Prospects for iron.** When surface scouting fails, a well-supplied Alex can dig a bounded staircase, light the way back and switch to mining a vein it uncovers.
 - **Builds and repairs.** Places a crafting table, chest and furnace. On a suitable site it builds a lit 5 × 4 shelter, fits a gate and marks routes with trail lights. It checks each planned position and leaves unexpected blocks alone.
+- **Sleeps when alone.** Can shear unnamed adult sheep, craft a bed and fit it inside its shelter. It only tries to sleep alone in the Overworld, with a closed gate and no nearby hostiles.
 - **Manages supplies.** Uses recorded single chests it placed, stores surplus, withdraws materials and tries to leave a spare stone pickaxe, eight torches and three bread at base. It can harvest ripe crops, replant and start plots near water.
 - **Tends trees.** Recognizes simple trunks with a canopy, collects nearby apples or saplings and can replant on the original soil away from camp.
 - **Remembers progress.** Saves positions, inventory, equipment, chest snapshots, workstations, gardens, tree plots, individual building blocks, objectives, failures and milestones across restarts.

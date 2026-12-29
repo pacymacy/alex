@@ -135,6 +135,7 @@ export async function handleCommand(runtime, text, reply) {
     case "builds":
       for (const structure of area.structures) inspectStructure(bot, structure);
       return page([...area.structures.map(s => `${s.label} @${coords(s)} ${s.confirmed}/${s.blocks.length} ${s.status}`),
+        ...area.structures.filter(s => s.bed).map(s => `${s.bed.name} @${coords(s.bed)} nights=${s.bed.nights}`),
         ...(area.mine ? [`Mine @${coords(area.mine.entrance)} ${area.mine.route.length} steps, ${area.mine.lights.length} lights, ${area.mine.status}`] : []),
         ...(area.quarry ? [`Quarry @${coords(area.quarry.entrance)} ${area.quarry.route.length} steps, ${area.quarry.lights.length} lights, ${area.quarry.status}`] : []),
         ...area.stations.map(s => `${s.name} @${coords(s)}`), ...area.chests.map(s => `chest @${coords(s)}`)]);

@@ -12,6 +12,7 @@
   "initialGoal": "Collect wood and stay safe.",
   "autonomy": {
     "enabled": true,
+    "sleepWhenAlone": true,
     "goalMode": "auto",
     "personality": {
       "active": "default",

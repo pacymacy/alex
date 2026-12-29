@@ -41,6 +41,8 @@ Alex prefers stronger armor and replaces a plain worn piece at 10% durability or
 
 At 12 health or below, a fed Alex can stop work and wait for natural regeneration if no immediate threat is present. It resumes at 18 health or after 15 seconds without improvement. Low oxygen or lava takes priority even during an escape. When burning, it can enter nearby shallow water with a solid floor. If a mob approaches while Alex is inside an intact shelter, it can shut its own gate and wait for the danger to pass.
 
+With `autonomy.sleepWhenAlone` enabled (the default), Alex can furnish a completed shelter and sleep through the night. It needs a player list showing only itself in the Overworld. Alex uses a bed it placed after checking both halves, the gate, walls, roof, lighting and nearby threats. The server controls night skipping and the respawn point. When it lacks a bed, Alex can make shears, collect matching wool from nearby adult sheep without visible names and craft a bed. Disable this option to leave sheep and beds alone, especially on shared servers where the player list may be filtered.
+
 When food is scarce, Alex looks for ripe crops, melons, hay, stored food and ingredients it can cook. A nearby pond, a hoe and seeds let it start a garden with up to six new plots. It searches for sunlit soil within four blocks of water, clears grass, tills, replants and can turn bones into bone meal to speed growth. After eight unsuccessful patches of grass it pauses the seed search for 90 seconds. Crops still need time to grow.
 
 ### Default and Cave Dweller

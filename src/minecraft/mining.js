@@ -22,7 +22,8 @@ const DIRECTIONS = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0,
 export function digRisk(bot, pos, area) {
   const feet = bot.entity.position.floored();
   if (pos.x === feet.x && pos.z === feet.z && pos.y < feet.y) return "Below Alex";
-  if (area?.structures.some(s => samePoint(s.gate, pos) || samePoint(s.gate, pos.offset(0, 1, 0)) ||
+  if (area?.structures.some(s => [s.gate, s.bed, s.bed?.head].some(p =>
+      samePoint(p, pos) || samePoint(p, pos.offset(0, 1, 0))) ||
       s.blocks.some(p => samePoint(p, pos) || samePoint(p, pos.offset(0, 1, 0))))) {
     return "Part of a build";
   }

@@ -89,6 +89,7 @@ export async function loadConfig(customPath) {
     initialGoal: asNonEmptyString(parsed.initialGoal, "Collect wood and stay safe."),
     autonomy: {
       enabled: asBoolean(autonomy.enabled, true),
+      sleepWhenAlone: asBoolean(autonomy.sleepWhenAlone, true),
       goalMode: normalizeGoalMode(autonomy.goalMode),
       personality: normalizePersonalityConfig(
         isRecord(autonomy.personality) ? autonomy.personality : {},

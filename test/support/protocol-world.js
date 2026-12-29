@@ -21,6 +21,9 @@ export function scriptedWorld(world, { seedDrops = 0 } = {}) {
   const openGates = new Set();
   const inventory = Array(46).fill(null);
   let held = 36;
+  let yaw = 0;
+  client.on("look", packet => { yaw = packet.yaw; });
+  client.on("position_look", packet => { yaw = packet.yaw; });
   let window;
   let counter = 0;
   let stateId = 0;
@@ -118,6 +121,7 @@ export function scriptedWorld(world, { seedDrops = 0 } = {}) {
       return;
     }
     const item = inventory[held];
+    if (block?.endsWith("_bed")) return;
     if (location.y === 63 && !block && item?.name.endsWith("_hoe") && direction === 1) {
       setBlock(location, "farmland");
       return;
@@ -136,7 +140,14 @@ export function scriptedWorld(world, { seedDrops = 0 } = {}) {
     if (!item || !data.blocksByName[item.name] || !face[direction]) return;
     const pos = new Vec3(location.x, location.y, location.z).offset(...face[direction]);
     if (blocks.has(key(pos))) return;
-    setBlock(pos, item.name);
+    if (item.name.endsWith("_bed")) {
+      // The server orients beds using the yaw of the placing player.
+      const facing = [1, 2, 0, 3][Math.floor(yaw / 90 + 0.5) & 3];
+      const head = pos.offset(...face[2 + facing]);
+      if (blocks.has(key(head))) return;
+      setBlock(pos, item.name, 4 * facing + 3);
+      setBlock(head, item.name, 4 * facing + 2);
+    } else setBlock(pos, item.name);
     slot(held, item.name, item.count - 1);
     stats.placed++;
   });
@@ -149,5 +160,5 @@ export function scriptedWorld(world, { seedDrops = 0 } = {}) {
     client.write("entity_status", { entityId: client.id, entityStatus: 9 });
     stats.snacks++;
   });
-  return { give, slot, setBlock, blockAt, blocks, containers, inventory, stats };
+  return { give, slot, setBlock, blockAt, blocks, containers, inventory, stats, get held() { return inventory[held]; } };
 }

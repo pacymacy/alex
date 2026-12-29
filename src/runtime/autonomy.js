@@ -1,4 +1,5 @@
 import { recover } from "./recovery.js";
+import { bedtime, furnishShelter } from "./bed.js";
 import { prospect } from "./prospect.js";
 import { stockAction, updateStock } from "./stock.js";
 import { stash, packRecoveryKit } from "./storage.js";
@@ -84,6 +85,8 @@ function safety(ctx) {
     const inside = shelter && insideShelter(bot, shelter);
     const gate = operateGate(ctx, shelter, !inside);
     if (gate) return select(ctx, "shelter_night", "Take cover", "Nightfall.", gate);
+    const rest = inside && bedtime(ctx, shelter);
+    if (rest) return select(ctx, "sleep", "Sleep at home", "Safe inside and alone in the Overworld.", rest);
     if (refuge && (shelter ? !inside : bot.entity.position.distanceTo(refuge) > 6) && !isBlocked(area, refuge)) {
       return select(ctx, "shelter_night", "Take cover", "Nightfall.", travel("Night shelter: return", refuge, shelter ? 0 : 3));
     }
@@ -279,6 +282,8 @@ function chooseProject(ctx) {
   if (!cave && shelter?.status === "complete") {
     const gate = installGate(ctx, shelter);
     if (gate) return choose("gate", "Fit a shelter gate", "Keep hostiles outside at night.", gate);
+    const bed = furnishShelter(ctx, shelter);
+    if (bed) return choose("bed", "Furnish the shelter", "Prepare a bed for safe nights.", bed);
   }
 
   if (shop.stonePick) {

@@ -22,6 +22,7 @@ const RECIPES = {
   chest: { planks: 8 },
   torch: { fuel: 1, stick: 1 },
   shield: { planks: 6, iron_ingot: 1 },
+  shears: { iron_ingot: 2 },
   iron_pickaxe: { stick: 2, iron_ingot: 3 },
   iron_sword: { stick: 1, iron_ingot: 2 },
   iron_boots: { iron_ingot: 4 },
@@ -30,7 +31,7 @@ const RECIPES = {
   iron_helmet: { iron_ingot: 5 },
   diamond_pickaxe: { stick: 2, diamond: 3 }
 };
-const HAND = new Set(["crafting_table", "stick", "torch", "wheat", "bone_meal", ...PLANKS]);
+const HAND = new Set(["crafting_table", "stick", "torch", "wheat", "bone_meal", "shears", ...PLANKS]);
 
 export function production(ctx) {
   const { bot, area, inv, survey, home } = ctx;

@@ -1,5 +1,5 @@
 import { Vec3 } from "vec3";
-import { failure, asVec, goals } from "./steps.js";
+import { failure, asVec } from "./steps.js";
 import { isAir } from "./placement.js";
 import { itemCounts } from "./inventory.js";
 import { visibleDrops, findDrop, approachDrop } from "./drops.js";
@@ -16,19 +16,6 @@ export const SOIL = ["grass_block", "dirt", "farmland"];
 export const mature = block => Object.hasOwn(CROPS, block?.name) &&
   Number(block.getProperties().age) >= CROPS[block.name].mature;
 
-async function getClose(bot, pos, steps) {
-  // Farmland is slightly lower than a full block. A grid-based goal can
-  // miss by one Y cell, even though Alex is already in reach of the crop.
-  await steps.align(new goals.GoalNear(pos.x, pos.y, pos.z, 2), () => {
-    const eyes = bot.entity.position.offset(0, bot.entity.eyeHeight ?? 1.62, 0);
-    const ray = pos.offset(0.5, 0.5, 0.5).minus(eyes);
-    const distance = ray.norm();
-    if (distance > 3.9) return false;
-    const hit = bot.world.raycast(eyes, ray.normalize(), distance);
-    return !hit || hit.position.equals(pos);
-  }, 12000);
-}
-
 async function collect(bot, pos, name, before, steps, previous) {
   const gained = () => (itemCounts(bot.inventory.items())[name] ?? 0) > before;
   if (await steps.until(gained, 600)) return true;
@@ -40,7 +27,7 @@ async function collect(bot, pos, name, before, steps, previous) {
 
 export async function tendCrop(bot, action, steps) {
   const pos = asVec(action.position);
-  await getClose(bot, pos, steps);
+  await steps.approachCell(pos);
   const block = bot.blockAt(pos);
   const previous = visibleDrops(bot);
   if (action.type === "gather_seeds") {

@@ -63,6 +63,11 @@ function validStructure(structure) {
       typeof structure.label !== "string" || !structure.blocks.length) return false;
   const gate = structure.gate;
   if (gate && (!validPosition(gate) || !validName(gate.name) || !gate.name.endsWith("_fence_gate"))) return false;
+  const bed = structure.bed;
+  if (bed && (!validPosition(bed) || !validPosition(bed.head) || !validName(bed.name) ||
+      !bed.name.endsWith("_bed") || !Number.isInteger(bed.nights) || bed.nights < 0 ||
+      !samePoint(bed, { x: structure.x, y: structure.y, z: structure.z - 1 }) ||
+      !samePoint(bed.head, { x: bed.x + 1, y: bed.y, z: bed.z }))) return false;
   return structure.blocks.every(block => validPosition(block) && (block.name === null || validName(block.name)));
 }
 

@@ -101,6 +101,8 @@ export function recordResults(area, plan, results, source = "auto", botPosition)
       else objective.failures++;
     }
     if (result.ok && action.sapling) recordTree(area, action);
+    if (result.ok && action.type === "fit_bed") complete(area, "bed", "Furnish the shelter");
+    if (result.ok && action.type === "sleep") complete(area, "sleep", "Sleep through the night");
     if (result.ok && action.seekSeeds) {
       // Grass drops seeds infrequently. Give other projects a turn after
       // eight empty patches. A successful pickup resets this in tendGarden.
