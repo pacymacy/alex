@@ -14,7 +14,8 @@ export function createPlannerClient(config) {
   }
 
   return {
-    async plan({ goal, observation, maxActions }) {
+    available: providerCandidates.length > 0,
+    async plan({ goal, observation, maxActions, signal }) {
       if (providerCandidates.length === 0) {
         return {
           summary: "No API key configured.",
@@ -34,7 +35,7 @@ export function createPlannerClient(config) {
           const result = await requestPlan(provider, config, {
             goal,
             observation,
-            maxActions
+            maxActions, signal
           });
 
           if (preferredProviderIndex !== index) {
@@ -43,6 +44,7 @@ export function createPlannerClient(config) {
           preferredProviderIndex = index;
           return result;
         } catch (error) {
+          signal?.throwIfAborted();
           errors.push(`${provider.name}: ${error.message}`);
         }
       }
@@ -143,7 +145,7 @@ async function requestPlan(provider, config, input) {
       method: "POST",
       headers: buildHeaders(provider),
       body: JSON.stringify(payload),
-      signal: controller.signal
+      signal: input.signal ? AbortSignal.any([controller.signal, input.signal]) : controller.signal
     });
   } catch (error) {
     if (error?.name === "AbortError") {

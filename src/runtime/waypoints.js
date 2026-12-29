@@ -21,15 +21,6 @@ export async function loadWaypoints(customPath) {
   }
 }
 
-export async function saveWaypoints(waypoints, customPath) {
-  const filePath = resolvePath(customPath);
-  const directory = path.dirname(filePath);
-  const safeWaypoints = sanitizeWaypoints(waypoints);
-
-  await fs.mkdir(directory, { recursive: true });
-  await fs.writeFile(filePath, `${JSON.stringify(safeWaypoints, null, 2)}\n`, "utf8");
-}
-
 function resolvePath(customPath) {
   const cwd = process.cwd();
   return customPath
@@ -37,7 +28,7 @@ function resolvePath(customPath) {
     : path.resolve(cwd, DEFAULT_WAYPOINTS_PATH);
 }
 
-function sanitizeWaypoints(value) {
+export function sanitizeWaypoints(value) {
   if (!isRecord(value)) {
     return {};
   }
@@ -79,16 +70,18 @@ function isRecord(value) {
 }
 
 function toFiniteNumber(value) {
+  if (value === null || typeof value === "boolean" || value === "") return null;
   const num = Number(value);
   return Number.isFinite(num) ? num : null;
 }
 
-function normalizeWaypointName(value) {
-  return String(value ?? "")
+export function normalizeWaypointName(value) {
+  const name = String(value ?? "")
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, "")
     .slice(0, 24);
+  return Object.hasOwn(Object.prototype, name) ? "" : name;
 }
 
 function round(value) {

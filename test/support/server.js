@@ -120,6 +120,7 @@ export async function startWorld(t, overrides = {}) {
     }
   }
   world.teleport();
+  client.write("held_item_slot", { slot: 0 });
   world.health();
   await world.until(() => messages.some(s => s.includes("online")));
   return world;

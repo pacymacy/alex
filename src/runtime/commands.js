@@ -1,0 +1,164 @@
+import { findNearbyHostiles } from "../minecraft/survival.js";
+import { inventorySnapshot } from "../minecraft/inventory.js";
+import { listPersonalities } from "./autonomy.js";
+import { describeObjective } from "./objectives.js";
+import { normalizeWaypointName } from "./waypoints.js";
+
+const coords = p => [p.x, p.y, p.z].map(Math.floor).join(",");
+const list = counts => Object.entries(counts).sort((a, b) => b[1] - a[1])
+  .map(([name, count]) => name + " x" + count).join(", ") || "empty";
+
+export function personality(config, active, allowHotSwap) {
+  const policy = config.autonomy.personality.policies[active] ?? { profile: "default" };
+  let hash = 0;
+  for (const ch of JSON.stringify(policy)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return {
+    active, policy, allowHotSwap,
+    stage: active === "cave_dweller" ? "CD-0" : "BASE-0",
+    lastStageChangeAt: new Date().toISOString(),
+    policyHash: hash.toString(16).padStart(8, "0")
+  };
+}
+
+const HELP = {
+  main: "status | why | journal | inv | gear | chests | builds | wp | home | come | follow | pause | resume | tick | goal | auto | mode | persona | safety | save",
+  wp: "wp set/goto/del/info <name> | wp list",
+  persona: "persona list | set <default|cave_dweller> | stage | lock | unlock",
+  goals: "goal <task> uses the model. mode auto resumes projects. auto on/off toggles projects. pause stops work."
+};
+
+export async function handleCommand(runtime, text, reply) {
+  const { bot, config, state, memory, interrupt, manual, tick } = runtime;
+  const { area } = state;
+  const [first = "help", ...rest] = text.trim().split(/\s+/);
+  const command = first.toLowerCase() || "help";
+  const args = rest.join(" ");
+  const sub = rest[0]?.toLowerCase();
+  const inv = inventorySnapshot(bot);
+  const name = normalizeWaypointName(rest.slice(1).join(" "));
+  const waypoint = state.waypoints[name];
+  const auto = state.autonomyEnabled && state.goalMode === "auto";
+  const describe = item => item ? item.name + (item.uses == null ? "" : `(${item.uses})`) : "-";
+
+  function page(entries) {
+    const index = Math.max(0, (Number.parseInt(rest.at(-1), 10) || 1) - 1);
+    const pages = [];
+    let line = "";
+    for (const entry of entries) {
+      if (line && line.length + entry.length > 135) {
+        pages.push(line);
+        line = "";
+      }
+      line += (line ? ", " : "") + entry;
+    }
+    if (line) pages.push(line);
+    if (!pages.length) return reply("none recorded");
+    return reply(`[${Math.min(index + 1, pages.length)}/${pages.length}] ${pages[Math.min(index, pages.length - 1)]}`);
+  }
+  switch (command) {
+    case "help":
+      return reply(Object.hasOwn(HELP, sub) ? HELP[sub] : HELP.main);
+    case "pause":
+    case "stop":
+      state.paused = true;
+      interrupt();
+      return reply("paused");
+    case "resume":
+      state.paused = false;
+      return reply("resumed");
+    case "status":
+      return reply(`paused=${state.paused} safety=${state.safetyEnabled} auto=${state.autonomyEnabled} mode=${state.goalMode} hp=${Math.round(bot.health)} food=${bot.food} hostiles=${findNearbyHostiles(bot).length} deaths=${memory.data.deaths} ${state.personality.stage} ${auto ? area.current?.label ?? "planning" : state.goal}`);
+    case "why":
+    case "plan":
+      return reply(auto ? describeObjective(area) : `${state.goal}. ${state.lastPlanSummary}`);
+    case "journal":
+      return page([...Object.values(area.milestones)].sort((a, b) => b.at - a.at).map(m => m.label));
+    case "inv":
+    case "inventory":
+      return page([`${inv.free} free slots`, ...list(inv.items).split(", ")]);
+    case "gear":
+    case "eq":
+      return page(Object.entries(inv.equipment).map(([slot, item]) => slot + "=" + describe(item))
+        .concat(inv.tools.map(describe)));
+    case "chests":
+      return page(area.chests.flatMap(chest => [`@${coords(chest)} ${chest.checkedAt ? "last seen" : "unchecked"}`, ...list(chest.items).split(", ")]));
+    case "builds":
+      return page([...area.structures.map(s => `${s.label} @${coords(s)} ${s.confirmed}/${s.blocks.length} ${s.status}`),
+        ...area.stations.map(s => `${s.name} @${coords(s)}`), ...area.chests.map(s => `chest @${coords(s)}`)]);
+    case "goal":
+    case "mission":
+      if (!args) return reply(auto ? describeObjective(area) : state.goal);
+      if (!runtime.planner.available) return reply("Manual goals need a model key. Use mode auto for local projects.");
+      interrupt();
+      state.goal = args.slice(0, 240);
+      state.goalMode = "manual";
+      return reply("new goal: " + state.goal);
+    case "auto":
+    case "safety": {
+      const field = command === "auto" ? "autonomyEnabled" : "safetyEnabled";
+      if (["on", "off"].includes(sub)) {
+        interrupt();
+        state[field] = sub === "on";
+      }
+      return reply(command + "=" + state[field] + (command === "auto" ? " mode=" + state.goalMode : ""));
+    }
+    case "mode":
+      if (["manual", "auto"].includes(sub)) {
+        interrupt();
+        state.goalMode = sub;
+        if (sub === "auto") state.goal = config.initialGoal;
+      }
+      return reply("mode=" + state.goalMode);
+    case "persona":
+    case "personality": {
+      const current = state.personality;
+      if (sub === "list") return reply(listPersonalities().join(", "));
+      if (sub === "set") {
+        if (!current.allowHotSwap) return reply("persona locked");
+        const requested = rest[1]?.toLowerCase();
+        if (!listPersonalities().includes(requested)) return reply(HELP.persona);
+        interrupt();
+        state.personality = personality(config, requested, true);
+        state.goalMode = "auto";
+      } else if (sub === "lock" || sub === "unlock") {
+        current.allowHotSwap = sub === "unlock";
+      } else if (sub && sub !== "stage") return reply(HELP.persona);
+      const { active, allowHotSwap, stage } = state.personality;
+      if (sub && sub !== "stage") {
+        memory.data.personality = { active, allowHotSwap };
+        await memory.save();
+      }
+      return reply(`persona=${active} stage=${stage} hotSwap=${allowHotSwap}`);
+    }
+    case "wp":
+    case "waypoint": {
+      if (sub === "list") return page(Object.keys(state.waypoints).sort());
+      if (!name) return reply(HELP.wp);
+      if (sub === "info") return reply(waypoint ? `${name} @${coords(waypoint)} ${waypoint.dimension}` : "unknown waypoint");
+      if (sub === "goto") return manual({ type: "goto_waypoint", name, timeoutMs: 45000 }, "moved to waypoint: " + name, reply);
+      if (sub === "set") return manual({ type: "set_waypoint", name }, "waypoint set: " + name, reply);
+      if (["del", "delete", "rm"].includes(sub)) return manual({ type: "delete_waypoint", name }, "waypoint deleted: " + name, reply);
+      return reply(HELP.wp);
+    }
+    case "home":
+      return manual({ type: "goto_waypoint", name: state.waypoints.home_core ? "home_core" : "home", timeoutMs: 45000 }, "arrived home", reply);
+    case "come": {
+      const pos = bot.players[config.ownerUsername]?.entity?.position;
+      if (!pos) return reply("owner not visible");
+      return manual({ type: "move_to", x: pos.x, y: pos.y, z: pos.z, radius: 2 }, "arrived", reply);
+    }
+    case "follow":
+      return manual({ type: "follow_player", username: config.ownerUsername, distance: 2,
+        durationMs: Math.max(1, Math.min(30, Number(sub) || 15)) * 1000 }, "finished following", reply);
+    case "tick":
+      if (state.busy) return reply("busy");
+      reply("forcing one tick");
+      return tick(true);
+    case "save":
+      memory.observe(bot);
+      await memory.save();
+      return reply("world memory saved");
+    default:
+      return reply("unknown command. Try !alex help");
+  }
+}

@@ -1,0 +1,76 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openMemory, recordDeath, rememberStation } from "../src/runtime/memory.js";
+import { inventorySnapshot, nextEquipmentUpgrade } from "../src/minecraft/inventory.js";
+
+const config = { minecraft: { username: "Alex", host: "localhost", port: 2222 } };
+async function setup(t) {
+  const dir = await mkdtemp(join(tmpdir(), "alex-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+test("world records persist in order and isolate dimensions, accounts and servers", async t => {
+  const dir = await setup(t);
+  const memory = await openMemory(config, dir);
+  const area = memory.area("overworld");
+  const writes = [];
+  for (let x = 1; x <= 10; x++) {
+    rememberStation(area, "chest", { x, y: 60, z: 10 });
+    writes.push(memory.save());
+  }
+  await Promise.all(writes);
+  const loaded = await openMemory(config, dir);
+  assert.equal(loaded.area("overworld").chests.length, 10);
+  assert.deepEqual(loaded.area("nether").chests, []);
+  for (const changes of [{ username: "Other" }, { port: 12345 }]) {
+    const other = await openMemory({ minecraft: { ...config.minecraft, ...changes } }, dir);
+    assert.deepEqual(other.area("overworld").chests, []);
+  }
+});
+
+test("legacy waypoints migrate once and corrupt memory is never silently overwritten", async t => {
+  const dir = await setup(t);
+  await writeFile(join(dir, "waypoints.json"), JSON.stringify({ home: { x: 1, y: 64, z: -2, dimension: "overworld" } }));
+  const memory = await openMemory(config, dir);
+  assert.equal(memory.data.waypoints.home.x, 1);
+  const other = await openMemory({ ...config, worldId: "next" }, dir);
+  assert.deepEqual(other.data.waypoints, {});
+  await writeFile(memory.file, "{");
+  await assert.rejects(openMemory(config, dir), /Repair or move/);
+  assert.equal(await readFile(memory.file, "utf8"), "{");
+});
+
+test("death records preserve negative coordinates and dimension", async t => {
+  const memory = await openMemory(config, await setup(t));
+  recordDeath({ entity: { position: { x: -0.5, y: 12, z: 4 } }, game: { dimension: "nether" } }, memory);
+  assert.equal(memory.data.deaths, 1);
+  assert.equal(memory.data.waypoints.last_death.x, -1);
+  assert.equal(memory.area("nether").lastDeath.y, 12);
+  assert.equal(memory.area("overworld").lastDeath, null);
+});
+
+test("inventory aggregates stacks and chooses real upgrades without displacing special gear", () => {
+  const items = [
+    { name: "bread", count: 40 }, { name: "bread", count: 15 },
+    { name: "iron_chestplate", count: 1, maxDurability: 240, durabilityUsed: 40 },
+    { name: "iron_helmet", count: 1 }, { name: "diamond_helmet", count: 1, enchants: [{ name: "binding_curse" }] },
+    { name: "shield", count: 1 }
+  ];
+  const bot = {
+    inventory: { items: () => items, slots: { head: { name: "leather_helmet" }, torso: { name: "elytra" }, "off-hand": { name: "totem_of_undying" } } },
+    getEquipmentDestSlot: key => key, registry: { foodsByName: { bread: { foodPoints: 5 } } }
+  };
+  const snapshot = inventorySnapshot(bot);
+  assert.equal(snapshot.food, 55);
+  assert.equal(snapshot.items.bread, 55);
+  assert.equal(snapshot.tools[0].uses, 200);
+  assert.equal(nextEquipmentUpgrade(bot).item, "iron_helmet");
+  bot.inventory.slots.head = { name: "iron_helmet" };
+  assert.equal(nextEquipmentUpgrade(bot), null);
+  delete bot.inventory.slots["off-hand"];
+  assert.equal(nextEquipmentUpgrade(bot).slot, "off-hand");
+});

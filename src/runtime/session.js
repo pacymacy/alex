@@ -1,0 +1,182 @@
+import pathfinder from "mineflayer-pathfinder";
+import { executeActions, safeChat, hasEdibleFood } from "../minecraft/actions.js";
+import { findNearbyHostiles, needsEscape, survivalMovements } from "../minecraft/survival.js";
+import { buildObservation } from "../minecraft/observe.js";
+import { failure, stopControls } from "../minecraft/steps.js";
+import { buildAutonomyPlan, listPersonalities } from "./autonomy.js";
+import { handleCommand, personality } from "./commands.js";
+import { recordResults } from "./objectives.js";
+import { dimensionOf, recordDeath } from "./memory.js";
+
+function report(error) {
+  console.error("[alex]", error.message);
+}
+
+export function startSession(bot, config, planner, memory) {
+  const saved = memory.data.personality;
+  const settings = config.autonomy.personality;
+  const active = listPersonalities().includes(saved?.active) ? saved.active : settings.active;
+  const state = {
+    paused: false, busy: false, ready: false, goal: config.initialGoal,
+    goalMode: config.autonomy.goalMode, autonomyEnabled: config.autonomy.enabled,
+    tickCount: 0, lastChatAt: 0, chatLog: [], lastPlanSummary: "", lastResults: [],
+    waypoints: memory.data.waypoints, safetyEnabled: true,
+    personality: personality(config, active, saved?.allowHotSwap ?? settings.allowHotSwap)
+  };
+  let current;
+  let closing = false;
+  let lastFlee = 0;
+  let lastPlannerAt = 0;
+  let requestId = 0;
+  const runtime = { bot, config, planner, state, memory, interrupt, manual, tick };
+
+  function interrupt(reasonCode = "CANCELLED") {
+    requestId++;
+    current?.controller.abort(failure(reasonCode, reasonCode === "DANGER_ABORT" ? "Immediate threat" : "Interrupted"));
+    stopControls(bot);
+  }
+
+  async function run(source, task) {
+    if (!state.ready || state.busy || closing) return;
+    state.busy = true;
+    const controller = new AbortController();
+    const job = { source, controller };
+    current = job;
+    try {
+      state.area = memory.observe(bot);
+      job.promise = task(controller.signal);
+      return await job.promise;
+    } catch (error) {
+      if (!controller.signal.aborted) report(error);
+    } finally {
+      if (state.ready && !bot.currentWindow) memory.observe(bot);
+      current = null;
+      state.busy = false;
+      memory.save().catch(report);
+    }
+  }
+
+  async function act(source, plan, signal) {
+    signal.throwIfAborted();
+    if (!plan?.actions?.length) return [];
+    const area = state.area;
+    state.lastPlanSummary = `[${source}] ${plan.summary ?? ""}`;
+    if (plan.say) await safeChat(bot, state, config.chatCooldownMs, plan.say);
+    const results = await executeActions(bot, plan.actions, {
+      config, state, signal, persistWaypoints: memory.save
+    });
+    state.lastResults = results;
+    recordResults(area, plan, results);
+    console.log(`[alex] #${state.tickCount} ${state.personality.stage} ${state.lastPlanSummary.slice(0, 140)} ${results.map(r => r.type + "=" + r.reasonCode).join(" ")}`);
+    return results;
+  }
+
+  async function manual(action, success, reply) {
+    if (state.safetyEnabled && needsEscape(bot)) return reply("waiting for danger to pass");
+    const previous = current;
+    interrupt();
+    const id = requestId;
+    if (previous) await previous.promise.catch(() => {});
+    if (id !== requestId || !state.ready) return;
+    const results = await run("owner", signal => act("owner", { actions: [action], summary: success }, signal));
+    if (id !== requestId) return;
+    reply(results?.[0]?.ok ? success : "action failed: " + (results?.[0]?.reasonCode ?? "busy"));
+  }
+
+  function escape() {
+    if (!state.safetyEnabled || current?.source === "escape" || Date.now() - lastFlee < 1200) return;
+    if (!needsEscape(bot, findNearbyHostiles(bot))) return;
+    if (state.busy) {
+      interrupt("DANGER_ABORT");
+      return;
+    }
+    lastFlee = Date.now();
+    return run("escape", signal => act("safety", {
+      summary: "Escaping nearby hostiles",
+      actions: [{ type: "flee_hostiles", maxDistance: 12, fleeDistance: 11, durationMs: 6000 }]
+    }, signal));
+  }
+
+  async function tick(force = false) {
+    if (!state.ready || closing || state.busy || (state.paused && !force)) return;
+    state.tickCount++;
+    if (state.safetyEnabled && needsEscape(bot)) return escape();
+    await run("tick", async signal => {
+      if (state.safetyEnabled && bot.food < 20 && (bot.food <= 15 || bot.health <= 15) && hasEdibleFood(bot)) {
+        return act("safety", { summary: "Restoring hunger", actions: [{ type: "eat_food" }] }, signal);
+      }
+      const plan = buildAutonomyPlan(bot, state);
+      if (plan) return act("auto", plan, signal);
+      if (!planner.available || (!force && Date.now() - lastPlannerAt < config.llm.minIntervalMs)) return;
+      lastPlannerAt = Date.now();
+      const generated = await planner.plan({
+        goal: state.goal, observation: buildObservation(bot, state),
+        maxActions: config.maxActionsPerTick, signal
+      });
+      return act("llm", generated, signal);
+    });
+  }
+
+  const loop = setInterval(() => tick().catch(report), config.loopIntervalMs);
+  const safety = setInterval(() => {
+    if (state.ready && !closing && (!state.paused || state.busy)) escape()?.catch(report);
+  }, 300);
+
+  bot.on("spawn", () => {
+    if (closing) return;
+    bot.pathfinder.setMovements(survivalMovements(bot, pathfinder.Movements));
+    state.area = memory.area(dimensionOf(bot));
+    state.ready = true;
+    console.log(`[alex] Spawned as ${bot.username}. ${state.personality.active} in ${dimensionOf(bot)}`);
+    if (state.tickCount === 0) safeChat(bot, state, 0, "alex online. type !alex help").catch(report);
+  });
+
+  bot.on("death", () => {
+    state.ready = false;
+    interrupt();
+    recordDeath(bot, memory);
+    memory.save().catch(report);
+  });
+  bot.on("respawn", () => {
+    state.ready = false;
+    interrupt();
+  });
+
+  function receive(username, message, whisper) {
+    if (username === bot.username || !state.ready || closing) return;
+    if (username === config.ownerUsername && /^!alex(?:\s|$)/i.test(message.trim())) {
+      const reply = text => {
+        if (closing || !state.ready) return;
+        const line = "[alex] " + text.replace(/[\x00-\x1f\x7f§]/g, " ").slice(0, 170);
+        if (whisper || config.privateReplies) bot.whisper(username, line);
+        else bot.chat(line);
+      };
+      handleCommand(runtime, message.trim().slice(5), reply).catch(error => {
+        report(error);
+        reply("command failed. Check the console.");
+      });
+    } else if (!whisper && config.llm.includeChat) {
+      state.chatLog.push({ username, message: message.slice(0, 180) });
+      if (state.chatLog.length > 10) state.chatLog.shift();
+    }
+  }
+  bot.on("chat", (username, message) => receive(username, message, false));
+  bot.on("whisper", (username, message) => receive(username, message, true));
+  bot.on("error", report);
+  bot.on("kicked", reason => console.error("[alex] Kicked:", reason));
+
+  async function close() {
+    if (closing) return;
+    closing = true;
+    clearInterval(loop);
+    clearInterval(safety);
+    if (state.ready) interrupt();
+    state.ready = false;
+    await memory.save();
+  }
+  bot.once("end", () => {
+    close().catch(report);
+    console.log("[alex] Disconnected.");
+  });
+  return { ...runtime, close };
+}

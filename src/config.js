@@ -80,6 +80,7 @@ export async function loadConfig(customPath) {
   const llm = isRecord(parsed.llm) ? parsed.llm : {};
 
   return {
+    worldId: asString(parsed.worldId, "").trim().slice(0, 80),
     minecraft: {
       host: asNonEmptyString(mc.host, "127.0.0.1"),
       port: asInteger(mc.port, 25565, 1, 65535),
@@ -87,6 +88,7 @@ export async function loadConfig(customPath) {
       auth: asNonEmptyString(mc.auth, "offline"),
       version: asString(mc.version, "").trim()
     },
+    privateReplies: asBoolean(parsed.privateReplies, true),
     ownerUsername: asNonEmptyString(parsed.ownerUsername, "alex"),
     initialGoal: asNonEmptyString(parsed.initialGoal, "Collect wood and stay safe."),
     autonomy: {
@@ -100,7 +102,11 @@ export async function loadConfig(customPath) {
     loopIntervalMs: asInteger(parsed.loopIntervalMs, 4500, 1000, 60000),
     maxActionsPerTick: asInteger(parsed.maxActionsPerTick, 3, 1, 8),
     chatCooldownMs: asInteger(parsed.chatCooldownMs, 4000, 500, 60000),
-    llm: normalizeLlmConfig(llm)
+    llm: {
+      ...normalizeLlmConfig(llm),
+      minIntervalMs: asInteger(llm.minIntervalMs, 10000, 1000, 600000),
+      includeChat: asBoolean(llm.includeChat, false)
+    }
   };
 }
 
