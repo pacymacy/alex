@@ -58,12 +58,14 @@ async function check(width) {
   await id("error").waitFor();
   assert.equal(await id("goal").textContent(), goal);
   const other = structuredClone(data.dimensions.overworld);
-  other.current = { label: "Return to camp" };
+  other.current = { label: "Return to camp", lastStep: "Follow the stairs", lastResult: "OK" };
   delete other.targets;
-  await open(JSON.stringify({ ...data, dimensions: { ...data.dimensions, the_nether: other } }));
+  await open(JSON.stringify({ ...data, activity: { paused: true }, dimensions: { ...data.dimensions, the_nether: other } }));
   await id("error").waitFor({ state: "hidden" });
   await id("dimension").selectOption("the_nether");
   assert.equal(await id("goal").textContent(), other.current.label);
+  assert.equal(await id("next").textContent(), "Follow the stairs · OK");
+  assert.match(await id("project-status").textContent(), /Bot paused/);
   await tab("goals");
   assert.match(await id("goal-progress").textContent(), /No saved target counts/);
   await page.close();

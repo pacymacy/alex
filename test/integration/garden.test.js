@@ -20,6 +20,8 @@ test("Alex bakes three loaves and makes twelve torches in two decisions", async 
   await world.until(() => world.output.includes("Craft bread craft_item=OK"));
   assert.equal(scene.inventory.find(i => i?.name === "bread").count, 3);
   assert.equal(scene.stats.opens, 1);
+  world.command("why");
+  await world.until(() => world.messages.some(m => m.includes("Craft bread (OK)") && m.includes("1 step,")));
   world.command("tick");
   await world.until(() => world.output.includes("Craft torch craft_item=OK"));
   assert.equal(scene.inventory.find(i => i?.name === "torch").count, 12);

@@ -16,8 +16,12 @@ test("Alex joins, accepts owner commands, saves a waypoint and exits", async t =
   await world.until(() => world.messages.some(m => m.includes("waypoint set: hill")));
   const dir = world.cwd + "/data/worlds/";
   const [file] = await readdir(dir);
-  const { waypoints: points } = JSON.parse(await readFile(dir + file, "utf8"));
+  const { waypoints: points, activity } = JSON.parse(await readFile(dir + file, "utf8"));
   assert.equal(points.hill.y, 64);
+  assert.equal(activity.paused, true);
+  assert.equal(activity.safety, true);
+  world.command("resume");
+  await world.until(async () => !JSON.parse(await readFile(dir + file, "utf8")).activity.paused);
   world.child.kill("SIGINT");
   await world.until(() => world.child.exitCode !== null);
   assert.equal(world.child.exitCode, 0);
@@ -271,6 +275,12 @@ test("owner stock targets work without a model, persist across pause and stop on
   await world.until(() => world.messages.some(m => m.includes("torch in pack x8")));
   assert.equal(scene.stats.crafts, 2);
   assert.equal((await readStock()).progress, 8);
+  const { history } = JSON.parse(await readFile(dir + file, "utf8")).dimensions.overworld;
+  assert.equal(history[0].id, "stock_torch");
+  assert.equal(history[0].steps, 2);
+  assert.equal(history[0].lastStep, "Craft torch");
+  assert.equal(history[0].lastResult, "OK");
+  assert.ok(!history[0].next);
 });
 
 test("Alex closes its own gate at dusk, opens it at dawn and walks out of a roofed shelter", async t => {

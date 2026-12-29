@@ -55,15 +55,21 @@ export function trackMovement(area, position, result) {
 export function recordResults(area, plan, results, source = "auto", botPosition) {
   const objective = area.current?.id === plan.objective ? area.current : null;
   for (const [index, result] of results.entries()) {
-    if (result.reasonCode === "CANCELLED") continue;
     const action = plan.actions[index];
+    if (objective && (action.type !== "wait" || !result.ok)) {
+      // The next decision may be hours away if the owner paused or is
+      // stepping by hand. Keep the outcome separate from pending work.
+      objective.lastStep = plan.summary;
+      objective.lastResult = result.reasonCode;
+      delete objective.next;
+    }
+    if (result.reasonCode === "CANCELLED") continue;
     if (source === "auto") trackMovement(area, botPosition, result);
     const stats = area.stats ??= { since: Date.now(), ok: 0, failed: 0, reasons: {}, actions: {} };
     // A threat can interrupt an opening gate after it has moved. The
     // emergency action may need that exact coordinate to shut it again.
     if (result.interrupted) {
       stats.safetyStops = (stats.safetyStops ?? 0) + 1;
-      if (objective) objective.lastResult = result.reasonCode;
       continue;
     }
     if (action.type === "wait" && result.ok) {
@@ -104,7 +110,6 @@ export function recordResults(area, plan, results, source = "auto", botPosition)
       tunnel.lights.push(point(action.position));
     }
     if (objective) {
-      objective.lastResult = result.reasonCode;
       if (result.ok) objective.steps++;
       else objective.failures++;
     }
@@ -164,5 +169,9 @@ function recordTree(area, action) {
 export function describeObjective(area) {
   const goal = area.current;
   if (!goal) return "Choosing a project from current supplies and terrain.";
-  return `${goal.label}. ${goal.why} Next: ${goal.next}. ${goal.steps} steps, ${goal.failures} failures.`;
+  const step = goal.next ? "Next · " + goal.next : goal.lastStep
+    ? "Last · " + goal.lastStep + " (" + goal.lastResult + ")" : "Choosing a step";
+  const steps = goal.steps + (goal.steps === 1 ? " step" : " steps");
+  const failures = goal.failures + (goal.failures === 1 ? " failure" : " failures");
+  return `${goal.label}. ${goal.why} ${step}. ${steps}, ${failures}.`;
 }

@@ -37,7 +37,7 @@ After a successful spawn, a dropped socket or keepalive timeout can trigger thre
 4. The executor checks results, records failures and stops dependent steps if a prerequisite fails. Unreachable sites cool down. When many targets fail from one spot, Alex slows its retries.
 5. The next decision considers actual inventory and observed blocks again. Unfinished construction uses the saved blueprint. Unexpected occupied cells are marked obstructed.
 
-`!alex why` describes the current project. `!alex stats` shows completed and failed actions. Successful waits and actions interrupted for safety are tracked separately. A milestone means Alex met a condition at least once. Equipment and inventory listings describe what it has now.
+`!alex why` describes the current project and either the pending step or the most recent result. `!alex stats` shows completed and failed actions. Successful waits and actions interrupted for safety are tracked separately. A milestone means Alex met a condition at least once. Equipment and inventory listings describe what it has now.
 
 `!alex needs` lists current gaps. Use `!alex needs 2` for the next page. In the field journal, **Goals** shows the last observed progress against pack reserves, worn protection, home projects and a recovery kit. The counts come from the selected profile. These are recurring targets, so consuming supplies or losing equipment can lower the score. Counts in accessible chests with recorded contents are listed separately from the pack. An older save gets this report when Alex next observes that dimension.
 
@@ -77,7 +77,7 @@ Use `!alex persona list`, `!alex persona stage`, `!alex persona lock` and `!alex
 - `!alex safety off` disables the independent survival reactions. Leave it on during unattended sessions. Individual actions still check their own prerequisites and safety limits.
 - `!alex wp list`, `!alex wp info <name>` and `!alex wp del <name>` manage points. Waypoint names are normalized to 24 characters. A point cannot be followed across dimensions.
 - Controls use the configured Minecraft username. Keep `privateReplies` enabled to avoid broadcasting coordinates. Chat plugins can change the message format. If the server blocks whispers, use a trusted world before enabling public replies.
-- The process exits on disconnect. Restart it once the server is available. The project selector recovers from its save and the new inventory. Pause, safety toggles and model instructions are session controls.
+- If Alex exhausts its reconnect attempts, restart it once the server is available. The project selector recovers from its save and the new inventory. Pause, safety toggles and model instructions last for the current process, including automatic reconnects.
 
 ## World memory
 
@@ -97,7 +97,7 @@ Chest counts reflect the last visit. Alex checks for space in existing stacks an
 
 Updates use a temporary file followed by a rename. Back up the entire `data/worlds` directory before moving machines. A corrupt file is left in place, and startup reports the path. Close Alex, save a copy elsewhere and restore a valid backup or move the file aside to start fresh. The first new record imports a legacy `data/waypoints.json` once if present. Verify old coordinates before running near an existing base.
 
-Static journals are local snapshots. Their **Open memory** button reads a file in the browser. The optional live reader listens only on a random port on `127.0.0.1`, has no commands and serves the selected world's snapshot. Stop it with Ctrl+C. A saved time that stops advancing can mean Alex is paused, disconnected or has no new observations. Do not share the page or JSON if the coordinates are private.
+Static journals are local snapshots. Their **Open memory** button reads a file in the browser. The optional live reader listens only on a random port on `127.0.0.1`, has no commands and serves the selected world's snapshot. Stop it with Ctrl+C. Pausing the viewer stops refreshes. The project header shows whether the bot itself was paused when the snapshot was saved. A saved time that stops advancing can mean Alex is paused, disconnected or has no new observations. Do not share the page or JSON if the coordinates are private.
 
 ## Optional model planning
 

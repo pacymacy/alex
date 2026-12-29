@@ -326,9 +326,16 @@ function render() {
   }
   const mode = snapshot.live ? (paused ? "Paused · " : "Watching · ") : (snapshot.demo ? "Demo · " : "");
   byId("time").textContent = mode + "Saved " + date(snapshot.at);
+  const controls = data.activity;
+  const controlStatus = controls?.paused ? "Bot paused" : controls?.mode === "manual" ? "Manual mode"
+    : controls?.autonomy === false ? "Autonomy off" : "";
+  byId("project-status").textContent = [
+    controlStatus ? controlStatus + " · Last project" : "Current project", controls?.safety === false ? "Safety off" : ""
+  ].filter(Boolean).join(" · ");
   byId("goal").textContent = goal ? readable(goal.label) : "No project selected";
   byId("reason").textContent = goal?.why ?? "Alex will choose a project when autonomy is active.";
-  byId("next").textContent = goal?.next ? readable(goal.next) : "Waiting for a decision";
+  byId("next").textContent = goal?.next ? readable(goal.next) : goal?.lastStep
+    ? readable(goal.lastStep) + " · " + readable(goal.lastResult) : "Waiting for a decision";
   byId("metrics").replaceChildren(
     metric("Health", here?.health, 20, "#cb6046"),
     metric("Hunger", here?.food, 20, "#d7982f"),
@@ -382,8 +389,11 @@ function render() {
     row(format(p.crop ?? p.sapling) + (p.dry ? " (dry)" : "") + " · " + coord(p), format(p.status))));
   fill("timeline", area.history.map(entry => {
     const card = element("div", undefined, "detail");
+    const steps = entry.steps + (entry.steps === 1 ? " step" : " steps");
+    const failures = entry.failures + (entry.failures === 1 ? " failure" : " failures");
     card.append(element("strong", readable(entry.label) + " · " + format(entry.status)), element("p", entry.why),
-      empty(date(entry.endedAt) + " · " + entry.steps + " steps · " + entry.failures + " failures"));
+      empty(date(entry.endedAt) + " · " + steps + " · " + failures));
+    if (entry.lastStep) card.append(empty(readable(entry.lastStep) + " · " + readable(entry.lastResult)));
     return card;
   }));
   fill("milestones", Object.values(area.milestones).sort((a, b) => b.at - a.at).map(m => row(readable(m.label), date(m.at))));

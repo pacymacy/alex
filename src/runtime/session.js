@@ -39,9 +39,22 @@ export function startSession(bot, config, planner, memory, controls) {
   let observationTimer;
   const runtime = { bot, config, planner, state, memory, interrupt, manual, tick };
 
+  // Display the controls in effect at the last save without persisting
+  // private model prompts or applying an old run's controls on startup.
+  function updateActivity() {
+    const activity = {
+      paused: state.paused, mode: state.goalMode, autonomy: state.autonomyEnabled, safety: state.safetyEnabled
+    };
+    if (JSON.stringify(memory.data.activity) === JSON.stringify(activity)) return false;
+    memory.data.activity = activity;
+    return true;
+  }
+
   function observe(action, result) {
     state.area = memory.observe(bot, action, result);
-    updateStock(state.area, memory.data.inventory.snapshot);
+    // Archive a completed order after recordResults has counted the final
+    // step. run() observes again immediately after finishing the action.
+    if (!action) updateStock(state.area, memory.data.inventory.snapshot);
     state.area.targets = supplyReport(bot, state, memory.data.inventory.snapshot);
   }
 
@@ -210,6 +223,7 @@ export function startSession(bot, config, planner, memory, controls) {
     bot.pathfinder.setMovements(survivalMovements(bot, pathfinder.Movements));
     state.area = memory.area(dimensionOf(bot));
     state.ready = true;
+    updateActivity();
     // Login duration varies. Give spawn packets a full interval to populate
     // nearby blocks and inventory before reconciling saved stations.
     clearInterval(loop);
@@ -239,7 +253,9 @@ export function startSession(bot, config, planner, memory, controls) {
         if (whisper || config.privateReplies) bot.whisper(username, line);
         else bot.chat(line);
       };
-      handleCommand(runtime, message.trim().slice(5), reply).catch(error => {
+      handleCommand(runtime, message.trim().slice(5), reply).then(() => {
+        if (updateActivity()) return memory.save();
+      }).catch(error => {
         report(error);
         reply("command failed. Check the console.");
       });
