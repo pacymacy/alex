@@ -16,6 +16,7 @@ Use a clean checkout, Node 24 (or Node 22.13+ on the 22 line) and `npm ci`. Run 
 | `npm run test:field -- 4` | Start empty on grass with four soil layers, water, trees and no exposed stone, food or ores. Set the depth from one to six. Allow up to eight minutes. |
 | `npm run test:cave -- --snapshot` | Equip a miner at the surface, then require a workshop in solid rock, two branch endpoints and a navigable return trip. Save `data/soak-memory-cave.json`. |
 | `npm run test:expedition -- --snapshot` | Start at a supplied base, dig toward a sealed diamond vein near Y −40, climb back and craft a diamond pickaxe. Save `data/soak-memory-diamond.json`. |
+| `npm run test:expedition -- --challenge --snapshot` | Repeat with pickaxe wear, a disconnect at step 24, two hunger events and a food shortage at step 48. Save `data/soak-memory-diamond-challenge.json`. Allow up to 25 minutes. |
 | `npm run test:foundation` | Supply materials on uneven ground. Require a completed shelter and gate, remove a floor block and verify the repair against the world. |
 | `npm run soak -- 14 --challenge --snapshot` | Run for 14 real minutes with scripted disturbances and export the final test memory. The first disturbance is at minute eight. |
 | `npm run journal -- --demo` | Generate an offline report from the fast simulation. Open a saved `data/soak-memory.json` with its file picker to examine the protocol run. |
@@ -27,6 +28,8 @@ The fast simulation feeds world changes back into the real planner. It accounts 
 The loopback fixture runs the actual CLI in a child process. The client must spawn, observe blocks and mobs, choose targets, pathfind, dig, place, equip, use inventory windows, answer owner commands and save state. The fixture accepts predicted inventory clicks, provides drops, supplies smelting results and sends deliberate changes in time, hunger, mobs or blocks. A dedicated test closes the shelter gate, places a zombie outside, removes it and requires Alex to walk back out.
 
 The field test requires a stone pickaxe, installed chest and furnace, harvested crops, bread and torches. Its first two grass blocks yield seeds and wheat ripens every 90 seconds. It supplies no coal. Use `npm run test:field -- 4 --dry` to remove the pond and require a harvest on dry soil. A separate garden test exercises bone meal with accelerated crop growth.
+
+The expedition starts with a workshop, supplies, metal armor and tools. In the harder variant the fixture deducts one point of durability per completed pickaxe dig. It restores the world, pack and position after a forced connection loss. Alex has to recover its project from disk. Hunger and food loss are scripted. The check requires a second trip, two meals, a lit and passable route, a return to base and a recorded diamond pickaxe.
 
 The full set of client behaviors runs against 1.20.4. The 1.21.4 and 1.21.8 compatibility cases check equipment, spruce plank recipes, crafting, chest installation and an owner query. Pass `--version=1.21.4` or `--version=1.21.8` to the duration test to try another supported fixture. Snapshots for those versions include the version in the filename. Other game versions may behave differently.
 

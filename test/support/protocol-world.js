@@ -14,7 +14,7 @@ const drop = {
   deepslate: "cobbled_deepslate", diamond_ore: "diamond", deepslate_diamond_ore: "diamond"
 };
 
-export function scriptedWorld(world, { seedDrops = 0 } = {}) {
+export function scriptedWorld(world, { seedDrops = 0, wearTools = false } = {}) {
   const { client, version } = world;
   const data = minecraftData(version);
   const Item = itemLoader(version);
@@ -47,9 +47,10 @@ export function scriptedWorld(world, { seedDrops = 0 } = {}) {
     }
     world.block(pos, name, age);
   }
-  function slot(index, name, count) {
+  function slot(index, name, count, damage = 0) {
     inventory[index] = count > 0 ? new Item(data.itemsByName[name].id, count) : null;
-    world.slot(index, inventory[index]?.name, count);
+    if (inventory[index] && damage) inventory[index].durabilityUsed = damage;
+    world.slot(index, inventory[index]?.name, count, damage);
   }
   function give(name, count = 1) {
     let index = inventory.findIndex((i, indexInPack) => indexInPack >= 9 && indexInPack < 45 && i?.name === name && i.count + count <= i.stackSize);
@@ -101,6 +102,11 @@ export function scriptedWorld(world, { seedDrops = 0 } = {}) {
     const instant = ["wheat", "short_grass", "tall_grass"].includes(block);
     if (block === "air" || (status !== 2 && !(instant && status === 0))) return;
     stats.digs++;
+    const tool = inventory[held];
+    if (wearTools && tool?.name.endsWith("_pickaxe") && !instant) {
+      const damage = tool.durabilityUsed + 1;
+      slot(held, tool.name, damage >= tool.maxDurability ? 0 : 1, damage);
+    }
     setBlock(location, "air");
     if (block === "short_grass" || block === "tall_grass") {
       if (seedDrops > 0) {
@@ -112,15 +118,19 @@ export function scriptedWorld(world, { seedDrops = 0 } = {}) {
     give(drop[block] ?? block);
     if (block === "wheat") give("wheat_seeds", 2);
   });
+  function gate(location, opening) {
+    const block = blocks.get(key(location));
+    if (opening) openGates.add(key(location));
+    else openGates.delete(key(location));
+    client.write("block_change", { location, type: data.blocksByName[block].defaultState - (opening ? 2 : 0) });
+  }
   client.on("block_place", ({ location, direction }) => {
     const block = blocks.get(key(location));
     if (types[block]) return open(location, block);
     if (block?.endsWith("_fence_gate")) {
-      const opening = !openGates.delete(key(location));
-      if (opening) openGates.add(key(location));
       stats.gateToggles++;
       // In the 1.20.4 block-state layout the open bit precedes powered.
-      client.write("block_change", { location, type: data.blocksByName[block].defaultState - (opening ? 2 : 0) });
+      gate(location, !openGates.has(key(location)));
       return;
     }
     const item = inventory[held];
@@ -163,5 +173,25 @@ export function scriptedWorld(world, { seedDrops = 0 } = {}) {
     client.write("entity_status", { entityId: client.id, entityStatus: 9 });
     stats.snacks++;
   });
-  return { give, slot, setBlock, blockAt, blocks, containers, inventory, stats, get held() { return inventory[held]; } };
+  // Restore only the fixture's server-side observations. The new client
+  // must recover its project and route from Alex's own memory.
+  async function rejoin() {
+    const last = world.position.clone();
+    await world.disconnectAndRejoin();
+    const next = scriptedWorld(world, { seedDrops, wearTools });
+    const vec = value => new Vec3(...value.split(",").map(Number));
+    for (const pos of removed) next.setBlock(vec(pos), "air");
+    for (const [pos, name] of blocks) next.setBlock(vec(pos), name);
+    for (const pos of openGates) next.gate(vec(pos), true);
+    for (const [pos, items] of containers) next.containers.set(pos, items);
+    for (const [i, item] of inventory.entries()) {
+      if (item) next.slot(i, item.name, item.count, item.durabilityUsed);
+    }
+    Object.assign(next.stats, stats);
+    world.teleport(last);
+    await world.until(() => world.position.distanceTo(last) < 2);
+    return next;
+  }
+  return { give, slot, setBlock, blockAt, blocks, containers, inventory, stats, rejoin, gate,
+    get held() { return inventory[held]; } };
 }
