@@ -53,7 +53,7 @@ npm exec --prefix .local-test -- playwright install chromium
 npm run test:journal
 ```
 
-This tests the four tabs at 1440, 820, 390 and 320 pixels. It checks for overflow, duplicate equipment counts, item filters, history, file imports, dimension changes, pause and refresh. Browser network access is disabled. A stub supplies the second live snapshot. The integration suite tests the real read-only HTTP server.
+This tests the four tabs at 1440, 820, 640, 390 and 320 pixels. It checks for overflow, duplicate IDs, double-counted equipment, item filters, history, file imports, dimension changes, selecting route steps, pause and refresh. Browser network access is disabled. A stub supplies the second live snapshot. The integration suite tests the real read-only HTTP server.
 
 ### Optional independent pickup test
 

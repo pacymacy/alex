@@ -25,6 +25,11 @@ async function check(width) {
   const id = name => page.locator("#" + name);
   const tab = name => page.locator('[data-tab="' + name + '"]').click();
   await page.setContent(html);
+  const ids = await page.locator("[id]").evaluateAll(nodes => nodes.map(node => node.id));
+  assert.equal(new Set(ids).size, ids.length, "Duplicate element ID");
+  assert.ok(await page.locator(".metric strong").evaluateAll(nodes => nodes.every(node =>
+    node.clientHeight <= Math.ceil(parseFloat(globalThis.getComputedStyle(node).lineHeight))
+  )), "Metric wraps at " + width + "px");
   const sample = JSON.parse(await id("snapshot").textContent());
   const data = sample.data;
   for (const name of ["overview", "goals", "supplies", "history"]) {
@@ -68,6 +73,28 @@ async function check(width) {
   assert.match(await id("project-status").textContent(), /Bot paused/);
   await tab("goals");
   assert.match(await id("goal-progress").textContent(), /No saved target counts/);
+  await tab("overview");
+  assert.ok(await id("route-profile").isHidden());
+  const entrance = { x: 1, y: 64, z: 1 };
+  const stair = { x: 2, y: 63, z: 1 };
+  const end = { x: 3, y: 62, z: 1 };
+  const mine = { entrance, status: "finished", route: [stair, end], lights: [stair] };
+  const quarry = { entrance, status: "digging", route: [{ ...entrance, z: 2 }], lights: [] };
+  await open(JSON.stringify({ ...data, dimensions: { overworld: { ...other, mine, quarry } } }));
+  await id("route-profile").waitFor();
+  assert.equal(await id("depth-range").textContent(), "Y 64 → Y 62");
+  assert.equal(await id("step-number").textContent(), "Step 2 / 2");
+  await id("route-step").press("ArrowLeft");
+  assert.equal(await id("step-number").textContent(), "Step 1 / 2 · Torch");
+  assert.match(await id("location").textContent(), /2, 63, 1/);
+  await id("route-step").press("Home");
+  assert.equal(await id("step-number").textContent(), "Entrance");
+  await id("elevation").click();
+  assert.match(await id("location").textContent(), /2, 63, 1/);
+  await id("route-name").selectOption({ label: "Stone quarry" });
+  assert.equal(await id("depth-range").textContent(), "Y 64 → Y 64");
+  assert.match(await id("location").textContent(), /1, 64, 2/);
+  assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth), 0);
   await page.close();
 
   // Keep the live polling test deterministic. The separate HTTP tests
@@ -97,7 +124,7 @@ async function check(width) {
 }
 
 try {
-  for (const width of [1440, 820, 390, 320]) await check(width);
+  for (const width of [1440, 820, 640, 390, 320]) await check(width);
 } finally {
   await browser.close();
 }

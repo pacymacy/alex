@@ -74,6 +74,16 @@
           <div id="map"></div>
           <div class="map-readout" id="location" aria-live="polite"></div>
           <div id="places" class="places"></div>
+          <section id="route-profile" hidden>
+            <div class="heading">
+              <strong>Route profile</strong>
+              <select id="route-name" aria-label="Recorded route"></select>
+            </div>
+            <div class="profile-key"><code id="depth-range"></code><span>Torches</span></div>
+            <div id="elevation"></div>
+            <input id="route-step" type="range" min="0" step="1" aria-label="Locate a step on the map">
+            <div class="row"><output for="route-step" id="step-number"></output><code id="step-position"></code></div>
+          </section>
         </article>
         <div class="stack">
           <article>

@@ -15,6 +15,7 @@ let snapshot;
 let ledger = [];
 let changeLimit = 8;
 let selectedPlace;
+let profile;
 let paused = false;
 
 function element(tag, text, className) {
@@ -60,6 +61,84 @@ function mineRoutes(area) {
   return routes.filter(([site]) => site);
 }
 
+// A switchback can pass under the same X/Z point several times. Use route
+// order for the horizontal axis so every recorded level remains selectable.
+function renderProfile(routes, dimension, locate) {
+  const choices = routes.filter(([site]) => site.route.length);
+  byId("route-profile").hidden = !choices.length;
+  if (!choices.length) {
+    profile = null;
+    return;
+  }
+  const key = ([site, name]) => [dimension, name, coord(site.entrance)].join("|");
+  const selector = byId("route-name");
+  const slider = byId("route-step");
+  const chart = byId("elevation");
+  const choice = choices.find(item => key(item) === profile?.key) ?? choices[0];
+  if (key(choice) !== profile?.key) profile = { key: key(choice) };
+  selector.replaceChildren(...choices.map(item => {
+    const option = element("option", item[1]);
+    option.value = key(item);
+    return option;
+  }));
+  selector.value = profile.key;
+  selector.onchange = () => {
+    profile = { key: selector.value, active: true };
+    renderProfile(routes, dimension, locate);
+  };
+  const [site, name] = choice;
+  const points = [site.entrance, ...site.route];
+  const last = points.length - 1;
+  const lit = new Set(site.lights.map(coord));
+  const levels = points.map(p => p.y);
+  const top = Math.max(...levels);
+  const bottom = Math.min(...levels);
+  byId("depth-range").textContent = "Y " + levels[0] + " → Y " + levels[last];
+  const x = i => 7 + 486 * i / last;
+  const y = i => top === bottom ? 48 : 10 + 76 * (top - levels[i]) / (top - bottom);
+  const path = points.map((p, i) => x(i) + "," + y(i)).join(" ");
+  const art = svg("svg", { viewBox: "0 0 500 96", preserveAspectRatio: "none", role: "img",
+    "aria-label": name + " from Y " + levels[0] + " to Y " + levels[last] + ". Gold marks show torch positions." });
+  art.append(svg("polygon", { points: "7,96 " + path + " 493,96", fill: "#d3e2cf" }));
+  for (const height of [24, 48, 72]) {
+    art.append(svg("line", { x1: 0, y1: height, x2: 500, y2: height, stroke: "#bfcebf", "stroke-dasharray": "3 4" }));
+  }
+  art.append(svg("polyline", { points: path, fill: "none", stroke: "#346c51", "stroke-width": 2 }));
+  points.forEach((p, i) => {
+    if (lit.has(coord(p))) art.append(svg("rect", { x: x(i) - 3, y: y(i) - 3, width: 6, height: 6,
+      fill: "#ffbf5d", stroke: "#915319", rx: 1 }));
+  });
+  const cursor = svg("line", { y1: 0, y2: 96, stroke: "#224638", "stroke-width": 1.5 });
+  const dot = svg("circle", { r: 5, fill: "#174438", stroke: "white", "stroke-width": 2 });
+  art.append(cursor, dot);
+  chart.replaceChildren(art);
+  function display(index, active) {
+    const p = points[index];
+    const label = index ? "Step " + index + " / " + last : "Entrance";
+    slider.value = index;
+    slider.setAttribute("aria-valuetext", label + " at " + coord(p));
+    cursor.setAttribute("x1", x(index));
+    cursor.setAttribute("x2", x(index));
+    dot.setAttribute("cx", x(index));
+    dot.setAttribute("cy", y(index));
+    byId("step-number").textContent = label + (lit.has(coord(p)) ? " · Torch" : "");
+    byId("step-position").textContent = "X, Y, Z   " + coord(p);
+    if (active) {
+      profile.active = true;
+      profile.step = index;
+      locate({ ...p, label: name + " · " + label });
+    }
+  }
+  slider.max = last;
+  slider.oninput = () => display(slider.valueAsNumber, true);
+  chart.onclick = event => {
+    const box = chart.getBoundingClientRect();
+    const fraction = ((event.clientX - box.left) * 500 / box.width - 7) / 486;
+    display(Math.round(Math.min(1, Math.max(0, fraction)) * last), true);
+  };
+  display(Math.min(profile.step ?? last, last), profile.active);
+}
+
 function renderMap(area, dimension, here) {
   const places = [];
   if (here) places.push({ ...here, label: "Alex", color: "#b5482a" });
@@ -85,6 +164,7 @@ function renderMap(area, dimension, here) {
     ? steps.length + " tunnel steps mapped" : sectors.length + " / 24 sectors mapped";
   const points = [...places, ...sectors, ...steps];
   if (!points.length) {
+    byId("route-profile").hidden = true;
     fill("map", [], "No map data yet.");
     byId("location").replaceChildren();
     byId("places").replaceChildren();
@@ -133,13 +213,16 @@ function renderMap(area, dimension, here) {
   const ring = svg("circle", { r: 12, stroke: "#224638", "stroke-width": 1.8, fill: "none", "pointer-events": "none" });
   const chips = [];
   const placeId = p => [dimension, p.label, coord(p)].join("|");
-  function select(index) {
-    const p = places[index];
-    selectedPlace = index === 0 && here ? undefined : placeId(p);
+  function locate(p, index) {
     ring.setAttribute("cx", x(p));
     ring.setAttribute("cy", y(p));
     byId("location").replaceChildren(element("strong", p.label), element("code", "X, Y, Z   " + coord(p)));
     chips.forEach((chip, i) => chip.setAttribute("aria-pressed", i === index));
+  }
+  function select(index) {
+    if (profile) profile.active = false;
+    selectedPlace = index === 0 && here ? undefined : placeId(places[index]);
+    locate(places[index], index);
   }
   places.forEach((p, index) => {
     const dot = svg("rect", { x: x(p) - 6, y: y(p) - 6, width: 12, height: 12,
@@ -160,6 +243,8 @@ function renderMap(area, dimension, here) {
   map.append(ring);
   byId("map").replaceChildren(map);
   byId("places").replaceChildren(...chips);
+  renderProfile(routes, dimension, locate);
+  if (profile?.active) return;
   if (places.length) select(Math.max(0, places.findIndex(p => placeId(p) === selectedPlace)));
   else byId("location").replaceChildren(empty("Surveyed terrain"));
 }
@@ -406,6 +491,7 @@ function load(value) {
   const dims = Object.keys(value.data.dimensions);
   if (value.data.version !== 1 || !dims.length) throw new Error("Missing session data");
   const previous = snapshot?.live && byId("dimension").value;
+  if (!previous) profile = null;
   snapshot = value;
   byId("dimension").replaceChildren(...dims.map(d => {
     const option = element("option", format(d.replace("minecraft:", "")));
