@@ -2,7 +2,7 @@
 
 Alex is a Minecraft Java survival bot built with [Mineflayer](https://github.com/PrismarineJS/mineflayer). Give it a world and Alex chooses projects, gathers supplies, builds a base and revisits unfinished work. **Autonomous play runs locally without a model key.**
 
-Ask `!alex why` in game to see the current project, the reason for choosing it and the next step. Try `!alex stock torch 32` to give Alex a specific supply target. It returns to its own plans when the target is met.
+Ask `!alex why` in game to see the current project, the reason for choosing it and the pending step or latest result. Try `!alex stock torch 32` to give Alex a specific supply target. It returns to its own plans when the target is met.
 
 ![Alex field journal demo showing a project, mapped resources, a shelter, trail lights and equipped armor](docs/journal.png)
 
@@ -70,6 +70,7 @@ Only the configured owner can issue commands. Use public chat or whisper the bot
 | `!alex inv`, `!alex eq`, `!alex chests` | Check pack, gear wear and last observed chest contents |
 | `!alex find iron_ingot` | Look up carried, equipped and stored items or known block locations |
 | `!alex log iron_ingot` | See recent item changes, including materials used for crafting or moved to chests |
+| `!alex recovery` | Compare items carried before the last death with deliberate pickups in this dimension |
 | `!alex stock list`, `!alex stock bread 12` | List supported targets or set a one-time request for 1–64 items |
 | `!alex stock`, `!alex stock cancel` | Check or clear a request |
 | `!alex wp set camp`, `!alex wp goto camp` | Remember and revisit a point in the current dimension |

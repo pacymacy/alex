@@ -470,6 +470,14 @@ function render() {
     .map(item => [item, inv.items[item] ?? 0, equipped[item] ?? 0, stored[item] ?? 0]);
   renderLedger();
   renderChanges();
+  const death = area.lastDeath;
+  byId("last-death").hidden = !death;
+  if (death) {
+    byId("death-position").textContent = date(death.at) + " · " + coord(death);
+    fill("recovered", sorted(death.carried ?? {}).map(([item, count]) =>
+      row(format(item), "Before " + count, "Picked up " + (death.recovered?.[item] ?? 0))),
+    "No carried items recorded.");
+  }
   fill("garden", [...(area.garden ?? []), ...(area.grove ?? [])].map(p =>
     row(format(p.crop ?? p.sapling) + (p.dry ? " (dry)" : "") + " · " + coord(p), format(p.status))));
   fill("timeline", area.history.map(entry => {

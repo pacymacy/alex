@@ -26,7 +26,7 @@ export function personality(config, active, allowHotSwap) {
 }
 
 const HELP = {
-  main: "status why needs stats journal inv gear find log chests builds garden stock wp home come follow pause resume tick goal auto mode persona safety save. Try help goals.",
+  main: "status why needs stats journal inv gear find log chests builds garden recovery stock wp home come follow pause resume tick goal auto mode persona safety save. Try help goals.",
   wp: "wp set/goto/del/info <name> | wp list",
   persona: "persona list | set <default|cave_dweller> | stage | lock | unlock",
   goals: "stock <item> <1-64> runs locally. goal <task> uses a model. mode auto resumes projects. pause stops work.",
@@ -88,6 +88,12 @@ export async function handleCommand(runtime, text, reply) {
       return page(missingGoals(supplyReport(bot, state, inv)));
     case "log":
       return page(changeLines(area, sub && !/^\d+$/.test(sub) ? sub : ""));
+    case "recovery": {
+      const death = area.lastDeath;
+      if (!death) return reply("No death recorded in this dimension.");
+      return page(["Last death @" + coords(death), ...Object.entries(death.carried ?? {}).map(([item, count]) =>
+        item + " before x" + count + " targeted pickups x" + (death.recovered?.[item] ?? 0))]);
+    }
     case "inv":
     case "inventory":
       return page([`${inv.free} free slots`, ...list(inv.items).split(", ")]);

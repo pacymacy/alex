@@ -177,6 +177,45 @@ test("death records a dimension-aware waypoint and Alex can act after respawn", 
   assert.equal(data.waypoints.after.x, 1.5);
 });
 
+test("after a respawn Alex returns for a lost pickaxe and verifies the pickup", async t => {
+  const world = await startWorld(t, {}, { daylight: true });
+  world.command("pause");
+  await world.until(() => world.messages.some(m => m.includes("[alex] paused")));
+  world.slot(9, "iron_pickaxe");
+  world.command("tick");
+  await world.until(() => world.output.includes("set_waypoint=OK"));
+  const dir = world.cwd + "/data/worlds/";
+  const [file] = await readdir(dir);
+  const saved = async () => JSON.parse(await readFile(dir + file, "utf8"));
+  await world.until(async () => (await saved()).inventory.snapshot.items.iron_pickaxe);
+  const site = world.position.clone();
+  await world.respawn({ x: 1.5, y: 64, z: 1.5 });
+  await world.until(() => world.output.split("Spawned as").length === 3);
+  world.slot(9, null);
+  const drop = site.offset(2, 0.1, 0);
+  // The earlier entity belongs to a different item and must not be targeted.
+  world.item("gold_ingot", site.offset(-2, 0.1, 0), 97);
+  world.item("iron_pickaxe", drop, 98);
+  world.command("tick");
+  await world.until(() => world.output.includes("Approach the last death site move_to=OK"), 12000);
+  world.command("tick");
+  await world.until(() => world.position.distanceTo(drop) < 1.2, 8000);
+  assert.doesNotMatch(world.output, /collect_drop=OK/);
+  world.slot(9, "iron_pickaxe");
+  world.client.write("entity_destroy", { entityIds: [98] });
+  await world.until(() => world.output.includes("Recover dropped iron_pickaxe collect_drop=OK"));
+  await world.until(async () => (await saved()).dimensions.overworld.lastDeath.recovered.iron_pickaxe === 1);
+  const data = await saved();
+  const death = data.dimensions.overworld.lastDeath;
+  assert.equal(death.attempts, 1);
+  assert.equal(data.deaths, 1);
+  assert.deepEqual(death.carried, { iron_pickaxe: 1 });
+  assert.deepEqual(death.recovered, { iron_pickaxe: 1 });
+  assert.equal(data.inventory.snapshot.items.iron_pickaxe, 1);
+  world.command("recovery");
+  await world.until(() => world.messages.some(m => m.includes("iron_pickaxe before x1 targeted pickups x1")));
+});
+
 test("Alex stores surplus in its newly installed chest", async t => {
   const world = await startWorld(t);
   const { scriptedWorld } = await import("../support/protocol-world.js");

@@ -89,6 +89,10 @@ Alex derives `data/worlds/<id>.json` from its username and either `worldId` or t
 
 Each dimension tracks its own structures, stations, single chests, resources, crops, tree plots, recent death, milestones, retry state and last 30 projects. Inventory and the death counter are shared across dimensions. Alex removes resource markers when the loaded block has changed and keeps markers in unloaded chunks.
 
+After respawn, Alex checks the pack and equipped items against its last pre-death inventory. Matching counts skip the trip, including when a server keeps inventory. If items are missing, Alex can make up to two approaches within four minutes and 64 blocks. It needs daylight, health, food, pack space and a clear site. It avoids threats, lava and unsafe landings. Any item entity with a matching name can be a candidate. Names and counts cannot prove ownership, enchantments or durability.
+
+`!alex recovery` and **Activity → Last death** show the earlier counts and pickups confirmed during deliberate recovery actions. Incidental pickups on the walk back, replacement items or gear retained on respawn can restore the inventory without appearing as deliberate pickups. Check `!alex inv`, `!alex eq` and `!alex log` for current supplies and recent changes.
+
 Alex writes a temporary file and renames it into place. When only the game clock and the time spent waiting have changed, it saves at most once every 15 seconds. Inventory changes, new decisions, position, health and explicit saves still take effect immediately.
 
 The shelter starts with 47 planned positions for walls, roof and lighting. A site can also have up to eight one-block dips above firm ground. Alex fills these first, starts the roof from a low side wall and checks the floor again when inspecting the shelter. New shallow holes become repairs. Liquids, deeper drops and unstable support disqualify the floor. The gate and optional bed are recorded separately.

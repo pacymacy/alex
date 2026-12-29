@@ -133,7 +133,10 @@ export function validateMemory(data) {
         (area.garden && (!Array.isArray(area.garden) || !area.garden.every(p =>
           validPosition(p) && ["wheat", "carrots", "beetroots", "potatoes"].includes(p.crop)))) ||
         (area.sectors && (!isRecord(area.sectors) || !Object.values(area.sectors).every(validPosition))) ||
-        (area.lastDeath && !validPosition(area.lastDeath)) || (area.anchor && !validPosition(area.anchor))) {
+        (area.lastDeath && (!validPosition(area.lastDeath) ||
+          (area.lastDeath.carried !== undefined && !validCounts(area.lastDeath.carried)) ||
+          (area.lastDeath.recovered !== undefined && !validCounts(area.lastDeath.recovered)))) ||
+        (area.anchor && !validPosition(area.anchor))) {
       throw new Error("Invalid map or garden data");
     }
     if ((area.mine && (!validRoute(area.mine, 144) || !Number.isInteger(area.mine.targetY))) ||

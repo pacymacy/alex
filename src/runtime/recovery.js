@@ -2,7 +2,8 @@ import { asVec } from "../minecraft/steps.js";
 import { isDrop, droppedItem } from "../minecraft/drops.js";
 import { findNearbyHostiles, isNight } from "../minecraft/survival.js";
 import { point } from "./memory.js";
-import { isBlocked } from "./objectives.js";
+import { complete, isBlocked } from "./objectives.js";
+import { carriedItems } from "./ledger.js";
 import { plan, travel } from "./resources.js";
 
 function safeLanding(bot, site) {
@@ -20,8 +21,18 @@ function safeLanding(bot, site) {
 export function recover(ctx) {
   const { area, bot, inv } = ctx;
   const death = area.lastDeath;
-  if (!death || death.done || Date.now() - death.at > 240000 || bot.health < 18 || bot.food < 14 ||
-      isNight(bot) || !inv.free || isBlocked(area, death)) return null;
+  if (!death?.carried || death.done || Date.now() - death.at > 240000) return null;
+  // Servers may keep the inventory on respawn. Also account for items
+  // picked up while walking back and armor already put on again.
+  const carried = carriedItems(inv);
+  const missing = new Set(Object.keys(death.carried).filter(name =>
+    death.carried[name] > Math.max(carried[name] ?? 0, death.recovered?.[name] ?? 0)));
+  if (!missing.size) {
+    death.done = true;
+    if (area.current?.id === "recover") complete(area, "recover", "Replace lost supplies");
+    return null;
+  }
+  if (bot.health < 18 || bot.food < 14 || isNight(bot) || !inv.free || isBlocked(area, death)) return null;
   const distance = bot.entity.position.distanceTo(death);
   if (distance > 64 || findNearbyHostiles(bot, 80).some(t =>
     t.distance < 16 || t.entity.position.distanceTo(death) < 16)) return null;
@@ -36,8 +47,7 @@ export function recover(ctx) {
   for (const drop of drops) {
     const item = droppedItem(drop);
     const pos = point(drop.position);
-    if (!item || isBlocked(area, pos) || !safeLanding(bot, pos)) continue;
-    if (death.carried && !death.carried[item.name]) continue;
+    if (!item || !missing.has(item.name) || isBlocked(area, pos) || !safeLanding(bot, pos)) continue;
     return plan("Recover dropped " + item.name, {
       type: "collect_drop", item: item.name, entityId: drop.id, position: pos, timeoutMs: 6000
     });

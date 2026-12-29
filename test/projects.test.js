@@ -340,6 +340,28 @@ test("recovery waits out unsafe sites, limits approach attempts and only targets
   assert.notEqual(plan().objective, "recover");
 });
 
+test("recovery skips a retained inventory and only seeks the missing part of a stack", () => {
+  const sim = simulation({ bread: 2, iron_pickaxe: 1 });
+  sim.step();
+  const { bot, state, equipped } = sim;
+  equipped.head = { name: "iron_helmet", count: 1 };
+  const death = { x: 15, y: 64, z: 0, at: Date.now(), attempts: 0,
+    carried: { iron_pickaxe: 1, iron_helmet: 1, bread: 2 } };
+  state.area.lastDeath = death;
+  assert.notEqual(buildAutonomyPlan(bot, state).objective, "recover");
+  assert.equal(death.done, true);
+  assert.equal(death.attempts, 0);
+  state.area.lastDeath = { ...death, done: false, carried: { iron_pickaxe: 1, bread: 4 } };
+  bot.entity.position.x = 14;
+  for (const [id, name] of [[1, "iron_pickaxe"], [2, "bread"]]) {
+    bot.entities[id] = { name: "item", id, position: new Vec3(15, 64, 0), getDroppedItem: () => ({ name }) };
+  }
+  assert.equal(buildAutonomyPlan(bot, state).actions[0].entityId, 2);
+  sim.inventory.bread = 4;
+  assert.notEqual(buildAutonomyPlan(bot, state).objective, "recover");
+  assert.ok(state.area.milestones.recover);
+});
+
 test("supply batches respect the shortfall, available ingredients and compatible recipes", () => {
   const sim = simulation({ coal: 1, charcoal: 2, stick: 5, bread: 6, wheat: 12,
     oak_planks: 3, spruce_planks: 5, crafting_table: 1 });

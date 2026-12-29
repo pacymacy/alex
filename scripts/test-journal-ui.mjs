@@ -64,6 +64,8 @@ async function check(width) {
   assert.equal(await id("goal").textContent(), goal);
   const other = structuredClone(data.dimensions.overworld);
   other.current = { label: "Return to camp", lastStep: "Follow the stairs", lastResult: "OK" };
+  other.lastDeath = { x: 2, y: 58, z: 7, at: sample.at, carried: { iron_pickaxe: 1, apple: 4 },
+    recovered: { iron_pickaxe: 1 } };
   delete other.targets;
   await open(JSON.stringify({ ...data, activity: { paused: true }, dimensions: { ...data.dimensions, the_nether: other } }));
   await id("error").waitFor({ state: "hidden" });
@@ -71,6 +73,11 @@ async function check(width) {
   assert.equal(await id("goal").textContent(), other.current.label);
   assert.equal(await id("next").textContent(), "Follow the stairs · OK");
   assert.match(await id("project-status").textContent(), /Bot paused/);
+  await tab("history");
+  assert.ok(await id("last-death").isVisible());
+  assert.match(await id("death-position").textContent(), /2, 58, 7/);
+  assert.match(await id("recovered").textContent(), /Iron pickaxeBefore 1Picked up 1/);
+  assert.match(await id("recovered").textContent(), /AppleBefore 4Picked up 0/);
   await tab("goals");
   assert.match(await id("goal-progress").textContent(), /No saved target counts/);
   await tab("overview");
