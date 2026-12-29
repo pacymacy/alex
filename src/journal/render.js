@@ -57,10 +57,11 @@ function renderMap(area, dimension, here) {
     if (wp.dimension === dimension) places.push({ ...wp, label: format(name), color: "#214239" });
   }
   for (const build of area.structures) places.push({ ...build, color: "#2b7856" });
-  if (area.mine) {
-    places.push({ ...area.mine.entrance, label: "Mine entrance", color: "#775246" });
-    const end = area.mine.route.at(-1);
-    if (end) places.push({ ...end, label: "Last mine step", color: "#775246" });
+  for (const [site, name] of [[area.mine, "Mine"], [area.quarry, "Quarry"]]) {
+    if (!site) continue;
+    places.push({ ...site.entrance, label: name + " entrance", color: "#775246" });
+    const end = site.route.at(-1);
+    if (end) places.push({ ...end, label: name + " face", color: "#775246" });
   }
   for (const station of [...area.stations, ...area.chests]) {
     places.push({ ...station, label: format(station.name), color: "#b66b19" });
@@ -109,8 +110,9 @@ function renderMap(area, dimension, here) {
     map.append(svg("circle", { cx: x(sector), cy: y(sector), r: Math.max(5, scale * 8), fill: "#88b186", opacity: 0.18 }));
     map.append(svg("circle", { cx: x(sector), cy: y(sector), r: 2, fill: "#7b9a7b" }));
   }
-  if (area.mine?.route.length) {
-    const path = [area.mine.entrance, ...area.mine.route];
+  for (const site of [area.mine, area.quarry]) {
+    if (!site?.route.length) continue;
+    const path = [site.entrance, ...site.route];
     map.append(svg("polyline", { points: path.map(p => x(p) + "," + y(p)).join(" "),
       fill: "none", stroke: "#775246", "stroke-width": 2, "stroke-dasharray": "4 3" }));
   }
@@ -240,11 +242,12 @@ function render() {
   );
   renderMap(area, dimension, here);
   renderBuilds(area.structures);
-  if (area.mine) {
-    if (!area.structures.length) byId("builds").replaceChildren();
-    const { route, lights, status, entrance } = area.mine;
+  if (!area.structures.length && (area.mine || area.quarry)) byId("builds").replaceChildren();
+  for (const [site, label] of [[area.mine, "Prospecting mine"], [area.quarry, "Stone quarry"]]) {
+    if (!site) continue;
+    const { route, lights, status, entrance } = site;
     const info = element("div", undefined, "detail");
-    info.append(element("strong", "Prospecting mine · " + format(status)),
+    info.append(element("strong", label + " · " + format(status)),
       empty(route.length + " steps · " + lights.length + " lights · Y " + (route.at(-1) ?? entrance).y));
     byId("builds").append(info);
   }

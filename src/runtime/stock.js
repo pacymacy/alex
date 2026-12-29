@@ -44,7 +44,8 @@ export function stockAction(ctx) {
     case "coal":
       if (!shop.hasPick) return shop.make("wooden_pickaxe");
       if (item === "coal") return survey.mine(COAL);
-      return survey.mine([item === "cobblestone" ? "stone" : "deepslate"]);
+      if (item === "cobblestone") return shop.stone(["stone"]);
+      return survey.mine(["deepslate"]);
     case "raw_iron":
       return shop.stonePick ? survey.mine(IRON) : shop.make("stone_pickaxe");
     case "iron_ingot":

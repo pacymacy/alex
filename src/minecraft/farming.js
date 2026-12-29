@@ -17,13 +17,16 @@ export const mature = block => Object.hasOwn(CROPS, block?.name) &&
   Number(block.getProperties().age) >= CROPS[block.name].mature;
 
 async function getClose(bot, pos, steps) {
-  // Crops and grass have no solid collision box, so use a short reach goal.
-  await steps.move(new goals.GoalNear(pos.x, pos.y, pos.z, 2), 12000);
-  const eyes = bot.entity.position.offset(0, bot.entity.eyeHeight ?? 1.62, 0);
-  const ray = pos.offset(0.5, 0.5, 0.5).minus(eyes);
-  const distance = ray.norm();
-  const hit = bot.world.raycast(eyes, ray.normalize(), distance);
-  if (hit && !hit.position.equals(pos)) throw failure("NO_PATH", "Plant is obstructed");
+  // Farmland is slightly lower than a full block. A grid-based goal can
+  // miss by one Y cell, even though Alex is already in reach of the crop.
+  await steps.align(new goals.GoalNear(pos.x, pos.y, pos.z, 2), () => {
+    const eyes = bot.entity.position.offset(0, bot.entity.eyeHeight ?? 1.62, 0);
+    const ray = pos.offset(0.5, 0.5, 0.5).minus(eyes);
+    const distance = ray.norm();
+    if (distance > 3.9) return false;
+    const hit = bot.world.raycast(eyes, ray.normalize(), distance);
+    return !hit || hit.position.equals(pos);
+  }, 12000);
 }
 
 async function collect(bot, pos, name, before, steps, previous) {

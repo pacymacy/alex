@@ -9,13 +9,14 @@ import { Vec3 } from "vec3";
 const key = p => [p.x, p.y, p.z].join(",");
 const face = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
 const types = { crafting_table: [12, 10], chest: [2, 27], furnace: [14, 3] };
-const drop = { stone: "cobblestone", coal_ore: "coal", iron_ore: "raw_iron", diamond_ore: "diamond" };
+const drop = { stone: "cobblestone", grass_block: "dirt", coal_ore: "coal", iron_ore: "raw_iron", diamond_ore: "diamond" };
 
 export function scriptedWorld(world, { seedDrops = 0 } = {}) {
   const { client, version } = world;
   const data = minecraftData(version);
   const Item = itemLoader(version);
   const blocks = new Map();
+  const removed = new Set();
   const containers = new Map();
   const openGates = new Set();
   const inventory = Array(46).fill(null);
@@ -25,10 +26,19 @@ export function scriptedWorld(world, { seedDrops = 0 } = {}) {
   let stateId = 0;
   const stats = { digs: 0, placed: 0, crafts: 0, opens: 0, smelts: 0, snacks: 0, gateToggles: 0 };
 
+  function blockAt(pos) {
+    return removed.has(key(pos)) ? "air" : blocks.get(key(pos)) ?? world.terrain(pos);
+  }
+
   function setBlock(pos, name, age) {
     openGates.delete(key(pos));
-    if (name === "air") blocks.delete(key(pos));
-    else blocks.set(key(pos), name);
+    if (name === "air") {
+      removed.add(key(pos));
+      blocks.delete(key(pos));
+    } else {
+      removed.delete(key(pos));
+      blocks.set(key(pos), name);
+    }
     world.block(pos, name, age);
   }
   function slot(index, name, count) {
@@ -45,9 +55,11 @@ export function scriptedWorld(world, { seedDrops = 0 } = {}) {
     const [inventoryType, size] = types[name];
     const slots = containers.get(key(pos)) ?? Array(size).fill(null);
     containers.set(key(pos), slots);
-    if (name === "furnace" && slots[0]?.name === "raw_iron" && slots[1]?.name === "coal") {
+    const charcoal = slots[0]?.name.endsWith("_log");
+    const fuel = ["coal", "charcoal"].includes(slots[1]?.name) || slots[1]?.name.endsWith("_planks");
+    if (name === "furnace" && (slots[0]?.name === "raw_iron" || charcoal) && fuel) {
       stats.smelts += slots[0].count;
-      slots[2] = new Item(data.itemsByName.iron_ingot.id, slots[0].count);
+      slots[2] = new Item(data.itemsByName[charcoal ? "charcoal" : "iron_ingot"].id, slots[0].count);
       slots[0] = slots[1] = null;
     }
     const windowId = counter = (counter % 99) + 1;
@@ -79,9 +91,9 @@ export function scriptedWorld(world, { seedDrops = 0 } = {}) {
     }
   });
   client.on("block_dig", ({ location, status }) => {
-    const block = blocks.get(key(location));
+    const block = blockAt(location);
     const instant = ["wheat", "short_grass", "tall_grass"].includes(block);
-    if (!block || (status !== 2 && !(instant && status === 0))) return;
+    if (block === "air" || (status !== 2 && !(instant && status === 0))) return;
     stats.digs++;
     setBlock(location, "air");
     if (block === "short_grass" || block === "tall_grass") {
@@ -137,5 +149,5 @@ export function scriptedWorld(world, { seedDrops = 0 } = {}) {
     client.write("entity_status", { entityId: client.id, entityStatus: 9 });
     stats.snacks++;
   });
-  return { give, slot, setBlock, blocks, containers, inventory, stats };
+  return { give, slot, setBlock, blockAt, blocks, containers, inventory, stats };
 }

@@ -15,18 +15,28 @@ import { Vec3 } from "vec3";
 
 const spawnPoint = new Vec3(8.5, 64, 8.5);
 
-function flatChunk(version, data) {
+function terrainAt(y, soilDepth) {
+  if (y === 63) return "grass_block";
+  if (y >= 64 || !soilDepth || y < 36) return "air";
+  return y >= 64 - soilDepth ? "dirt" : "stone";
+}
+
+function flatChunk(version, data, soilDepth) {
   const Chunk = chunkLoader(version);
   const chunk = new Chunk();
   for (let x = 0; x < 16; x++) {
     for (let z = 0; z < 16; z++) {
-      chunk.setBlockStateId(new Vec3(x, 63, z), data.blocksByName.grass_block.defaultState);
+      for (let y = soilDepth ? 36 : 63; y < 64; y++) {
+        chunk.setBlockStateId(new Vec3(x, y, z), data.blocksByName[terrainAt(y, soilDepth)].defaultState);
+      }
     }
   }
   return chunk.dump();
 }
 
-export async function startWorld(t, overrides = {}, { radius = 1, prepare, version = "1.20.4", daylight = false } = {}) {
+export async function startWorld(t, overrides = {}, {
+  radius = 1, prepare, version = "1.20.4", daylight = false, soilDepth = 0
+} = {}) {
   const data = minecraftData(version);
   const Item = itemLoader(version);
   const cwd = await mkdtemp(join(tmpdir(), "alex-test-"));
@@ -73,15 +83,16 @@ export async function startWorld(t, overrides = {}, { radius = 1, prepare, versi
   client.on("chat_command", ({ command }) => messages.push("/" + command));
   const world = {
     child, cwd, client, messages, version,
+    terrain: location => terrainAt(location.y, soilDepth),
     get position() { return pos; },
     get output() { return output; },
-    async until(condition, timeout = 6000) {
+    async until(condition, timeout = 6000, interval = 25) {
       const end = Date.now() + timeout;
       while (!await condition()) {
         if (Date.now() >= end || child.exitCode !== null || child.signalCode) {
           throw new Error(`Expected ${condition}. Last messages ${messages.slice(-5)}\n${output}`);
         }
-        await delay(25);
+        await delay(interval);
       }
     },
     command(text, username = "Owner") {
@@ -131,7 +142,7 @@ export async function startWorld(t, overrides = {}, { radius = 1, prepare, versi
     }
   };
   client.write("login", { ...data.loginPacket, entityId: client.id, gameMode: 0, isFlat: true });
-  const chunkData = flatChunk(version, data);
+  const chunkData = flatChunk(version, data, soilDepth);
   const heightmaps = data.version[">="]("1.21.5") ? [] : nbt.comp({});
   for (let x = -radius; x <= radius; x++) {
     for (let z = -radius; z <= radius; z++) {

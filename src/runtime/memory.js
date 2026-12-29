@@ -94,11 +94,13 @@ export function validateMemory(data) {
         (area.lastDeath && !validPosition(area.lastDeath)) || (area.anchor && !validPosition(area.anchor))) {
       throw new Error("Invalid map or garden data");
     }
-    const mine = area.mine;
-    if (mine && (!validPosition(mine.entrance) || !Number.isInteger(mine.targetY) ||
-        ![0, 1, 2, 3].includes(mine.direction) || (mine.next && !validPosition(mine.next)) ||
-        ![mine.route, mine.lights].every(list => Array.isArray(list) && list.every(validPosition)))) {
-      throw new Error("Invalid mine route");
+    for (const mine of [area.mine, area.quarry]) {
+      if (mine && (!validPosition(mine.entrance) ||
+          (mine === area.mine && !Number.isInteger(mine.targetY)) ||
+          ![0, 1, 2, 3].includes(mine.direction) || (mine.next && !validPosition(mine.next)) ||
+          ![mine.route, mine.lights].every(list => Array.isArray(list) && list.every(validPosition)))) {
+        throw new Error("Invalid mine route");
+      }
     }
     if ((area.retries && !Array.isArray(area.retries)) ||
         (area.current && !isRecord(area.current)) ||

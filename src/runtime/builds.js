@@ -126,7 +126,7 @@ export function workOnStructure(ctx, structure) {
   }
   if (structure.batchTarget > available && !next.name && inv.free > 1) {
     const supplies = shop.retrieve(MATERIALS, structure.batchTarget - available) ??
-      survey.mine(["stone", "deepslate"]);
+      shop.stone();
     if (supplies) return supplies;
   }
   structure.batchTarget = 0;
@@ -142,9 +142,9 @@ export function workOnStructure(ctx, structure) {
       const kind = next.name.slice(0, -7);
       const log = kind + (["crimson", "warped"].includes(kind) ? "_stem" : "_log");
       return shop.count(log) ? shop.craft(next.name, 4) :
-        shop.retrieve([next.name], 1) ?? survey.mine([log]) ?? survey.mine(["stone", "deepslate"]) ?? shop.planks(4);
+        shop.retrieve([next.name], 1) ?? survey.mine([log]) ?? shop.stone() ?? shop.planks(4);
     }
-    return shop.retrieve(MATERIALS, Math.min(16, missing.length)) ?? survey.mine(["stone", "deepslate"]) ?? shop.planks(8);
+    return shop.retrieve(MATERIALS, Math.min(16, missing.length)) ?? shop.stone() ?? shop.planks(8);
   }
   return plan(`${structure.status === "repair" ? "Repair" : "Build"} ${structure.label} ${structure.confirmed}/${structure.blocks.length}`, {
     type: "place_block", block: next.name, position: point(next)

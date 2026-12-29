@@ -28,8 +28,10 @@ export function digRisk(bot, pos, area) {
   }
   if (area?.garden?.some(p => samePoint(p, pos.offset(0, 1, 0)))) return "Garden soil";
   if (area?.grove?.some(p => samePoint(p, pos.offset(0, 1, 0)))) return "Tree plot soil";
-  if (area?.mine && [area.mine.entrance, ...area.mine.route, area.mine.next].some(p =>
+  for (const route of [area?.mine, area?.quarry]) {
+    if (route && [route.entrance, ...route.route, route.next].some(p =>
       samePoint(p, pos.offset(0, 1, 0)))) return "Mine staircase support";
+  }
   for (const [x, y, z] of DIRECTIONS) {
     const neighbor = bot.blockAt(pos.offset(x, y, z));
     if (!neighbor || ["lava", "water", "bubble_column"].includes(neighbor.name) ||

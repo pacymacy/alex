@@ -113,6 +113,8 @@ export function tunnelStep(bot, area, targetY, toward) {
         isBlocked(area, b.position) || digRisk(bot, b.position, area)))) continue;
     const next = blocks.find(b => !isAir(b));
     if (!next) return travel("Step into the cleared passage", dest, 0);
+    const tools = next.harvestTools;
+    if (tools && Object.keys(tools).length && !bot.inventory.items().some(i => Object.hasOwn(tools, i.type))) continue;
     return plan("Clear staircase " + next.name, {
       type: "mine_block", position: point(next.position), block: next.name, timeoutMs: 8000
     });

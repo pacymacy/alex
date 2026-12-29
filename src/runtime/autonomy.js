@@ -222,14 +222,6 @@ function chooseProject(ctx) {
   else if (shop.hasPick) {
     const stone = shop.make("stone_pickaxe");
     if (stone) return choose("stone", "Reach stone tools", "Unlock iron ore.", stone);
-    if (!cave && bot.entity.position.y > home.y - 4 && bot.entity.position.distanceTo(home) < 14) {
-      // If no stone is exposed, start a shallow staircase away from the camp.
-      const quarry = point({ x: home.x + 5, y: home.y, z: home.z });
-      const step = bot.entity.position.distanceTo(home) < 3 && !isBlocked(area, quarry)
-        ? travel("Find a quarry site", quarry, 1)
-        : tunnelStep(bot, area, Math.floor(home.y) - 4);
-      if (step) return choose("stone", "Reach stone tools", "Look below the topsoil.", step);
-    }
   }
   if (shop.chest) done("chest", "Install storage");
   else if (!area.chests.some(chest => !chest.merged) && area.chests.length < 4 && shop.hasPick) {
@@ -312,7 +304,7 @@ function chooseProject(ctx) {
       builds.some(s => s.id === "shelter" && s.status === "complete") &&
       shop.count("cobblestone") < remainingLights) {
     const stone = shop.retrieve(["cobblestone"], remainingLights - shop.count("cobblestone")) ??
-      survey.mine(["stone"], 16);
+      shop.stone();
     if (stone) return choose("markers", "Stock trail markers", "Mark surveyed routes with lights.", stone);
   }
 

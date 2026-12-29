@@ -45,6 +45,8 @@ When food is scarce, Alex looks for ripe crops, melons, hay, stored food and ing
 
 The default policy establishes a surface camp and explores three rings of eight sectors, up to 36 blocks from home. Sectors become eligible for another visit after ten minutes. The planner tries to return toward base beyond 55 blocks. A resource trip can extend beyond a survey ring. Completion of a project does not guarantee every other prerequisite is available.
 
+If stone is buried, Alex can open a starter quarry away from the camp. It cuts a stair through at most eight layers, then follows a two-block-high horizontal seam. The route is capped at 40 steps. Alex saves the current face between trips, protects the floor and adds lights when available. It can burn planks to turn logs into charcoal where coal is hard to find.
+
 If it has stone tools but still needs iron after surveying eight sectors, Alex can start a prospecting mine. It requires a chest, furnace, spare inventory space, daylight, health, food and torches. The staircase turns every eight steps, descends up to 44 levels and never targets below Y 16. Its floor is reserved and the mine route appears in the journal. Obstructions can end an expedition early. Use `!alex builds` to see the entrance, step count and light count.
 
 Cave Dweller packs wood, attempts a staircase toward `undergroundBaseDepthTarget`, records `surface_entry_main` and `home_core`, and works on supplies and two mine branches. It limits surface visits using `maxSurfaceMinutesPerTrip`. The depth threshold is a Y coordinate. It can misclassify exposed low terrain or a high cave. It needs a traversable route and suitable material for the next stair.

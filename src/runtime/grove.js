@@ -79,7 +79,8 @@ export function tendGrove(ctx) {
       type: "mine_block", block: log.name, position: point(log.position), timeoutMs: 12000
     }] };
     if (!inv.items[plot.sapling] || pos.distanceTo(home) < 5 ||
-        area.structures.some(s => pos.distanceTo(s) < 5) || (area.mine && pos.distanceTo(area.mine.entrance) < 4)) continue;
+        area.structures.some(s => pos.distanceTo(s) < 5) ||
+        [area.mine, area.quarry].some(site => site && pos.distanceTo(site.entrance) < 4)) continue;
     if (Array.from({ length: 5 }, (_, i) => bot.blockAt(pos.offset(0, i + 1, 0))).some(b =>
       !isAir(b) && !b?.name.endsWith("_leaves"))) continue;
     next = { summary: "Replant " + plot.sapling, actions: [{

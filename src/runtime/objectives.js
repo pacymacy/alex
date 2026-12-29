@@ -91,8 +91,9 @@ export function recordResults(area, plan, results, source = "auto", botPosition)
       const shelter = area.structures.find(s => samePoint(s.gate, action.position));
       if (shelter) shelter.gate.open = action.open;
     }
-    if (result.ok && action.mineLight && area.mine && !area.mine.lights.some(p => samePoint(p, action.position))) {
-      area.mine.lights.push(point(action.position));
+    const tunnel = action.mineLight ? area.mine : action.quarryLight ? area.quarry : null;
+    if (result.ok && tunnel && !tunnel.lights.some(p => samePoint(p, action.position))) {
+      tunnel.lights.push(point(action.position));
     }
     if (objective) {
       objective.lastResult = result.reasonCode;

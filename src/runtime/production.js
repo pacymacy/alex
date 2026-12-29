@@ -1,4 +1,5 @@
 import { clearWorkshopSite, forage } from "./garden.js";
+import { quarryStone } from "./quarry.js";
 import { isFood } from "../minecraft/survival.js";
 import { SMELTS } from "../minecraft/workshop.js";
 import { isBlocked } from "./objectives.js";
@@ -44,6 +45,12 @@ export function production(ctx) {
   const hasPick = Object.keys(counts).some(name => name.endsWith("_pickaxe") && !name.startsWith("golden_"));
   const stonePick = has(["stone_pickaxe", "iron_pickaxe", "diamond_pickaxe", "netherite_pickaxe"]);
   const ironPick = has(["iron_pickaxe", "diamond_pickaxe", "netherite_pickaxe"]);
+
+  function stone(names = STONE) {
+    if (!hasPick) return make("wooden_pickaxe");
+    if (area.quarry && !["blocked", "finished"].includes(area.quarry.status)) return quarryStone(ctx);
+    return survey.mine(names, 18) ?? quarryStone(ctx);
+  }
 
   function retrieve(names, qty = 1) {
     if (!inv.free) return null;
@@ -92,7 +99,7 @@ export function production(ctx) {
           break;
         case "cobble":
           if (!has(COBBLE, qty)) {
-            return retrieve(COBBLE, qty) ?? (hasPick ? survey.mine(STONE, 18) : make("wooden_pickaxe"));
+            return retrieve(COBBLE, qty) ?? stone();
           }
           break;
         case "fuel":
@@ -168,6 +175,6 @@ export function production(ctx) {
     return forage(ctx) ?? survey.mine(["melon", "hay_block"], 20);
   }
 
-  return { make, setup, craft, fuel, smelt, food, planks, iron, retrieve, count, has,
+  return { make, setup, craft, fuel, smelt, food, planks, iron, stone, retrieve, count, has,
     hasPick, stonePick, ironPick, table, furnace, chest, nearHome };
 }

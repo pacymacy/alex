@@ -17,6 +17,7 @@ function entrance(ctx) {
       for (const dy of [0, 1, -1]) {
         const pos = base.offset(dx * radius, dy, dz * radius);
         if (isBlocked(area, pos) || area.structures.some(s => pos.distanceTo(s) < 6)) continue;
+        if (area.quarry && pos.distanceTo(area.quarry.entrance) < 6) continue;
         if (!isAir(bot.blockAt(pos)) || !isAir(bot.blockAt(pos.offset(0, 1, 0)))) continue;
         const floor = bot.blockAt(pos.offset(0, -1, 0));
         if (!solid(floor) || !["stone", "grass_block", "dirt", "deepslate"].includes(floor.name)) continue;

@@ -14,7 +14,7 @@ function nearby(bot, names, radius) {
 function reserved(area, pos) {
   return area.structures.some(s => Math.abs(pos.x - s.x) <= 3 && Math.abs(pos.z - s.z) <= 3) ||
     area.stations.concat(area.chests, area.grove ?? []).some(s => s.x === pos.x && s.z === pos.z) ||
-    (area.mine && asVec(area.mine.entrance).distanceTo(pos) < 3);
+    [area.mine, area.quarry].some(mine => mine && asVec(mine.entrance).distanceTo(pos) < 3);
 }
 
 // On a grassy plain there may be no immediately clear station position.

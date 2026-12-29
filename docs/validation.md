@@ -12,6 +12,7 @@ Use a clean checkout, Node 22 or newer and `npm ci`. Run commands at the reposit
 | `npm test` | Run the scenarios plus Node tests for decisions, storage, memory, setup, survival and provider behavior. |
 | `npm run test:integration` | Join scripted Minecraft Java 1.20.4, 1.21.4 and 1.21.8 servers as a real Mineflayer client and test the optional journal reader. Requires local socket and subprocess permissions. |
 | `npm run verify` | Run the syntax, secret, scenario, unit and integration checks and build the demo journal. |
+| `npm run test:field -- 4` | Start empty on grass with four soil layers, water, trees and no exposed stone, food or ores. Set the depth from one to six. Allow up to eight minutes. |
 | `npm run soak -- 14 --challenge --snapshot` | Run for 14 real minutes with scripted disturbances and export the final test memory. The first disturbance is at minute eight. |
 | `npm run journal -- --demo` | Generate an offline report from the fast simulation. Open a saved `data/soak-memory.json` with its file picker to examine the protocol run. |
 
@@ -20,6 +21,8 @@ Use a clean checkout, Node 22 or newer and `npm ci`. Run commands at the reposit
 The fast simulation feeds world changes back into the real planner. It accounts for Minecraft recipe costs using `minecraft-data` and verifies progress from an empty inventory to a workshop, lit shelter, armor, food and diamond pickaxe in a resource-rich world. Separate cases exercise obstacles, depleted equipment, cooldowns, inventory loss and returning to a saved project. Movement, elapsed time and drops are simplified.
 
 The loopback fixture runs the actual CLI in a child process. The client must spawn, observe blocks and mobs, choose targets, pathfind, dig, place, equip, use inventory windows, answer owner commands and save state. The fixture accepts predicted inventory clicks, provides drops, supplies smelting results and sends deliberate changes in time, hunger, mobs or blocks. A dedicated test closes the shelter gate, places a zombie outside, removes it and requires Alex to walk back out.
+
+The field test requires a stone pickaxe, installed chest and furnace, harvested crops, bread and torches. Its first two grass blocks yield seeds and wheat ripens every 90 seconds. It supplies no coal. A separate garden test exercises bone meal with accelerated crop growth.
 
 The full set of client behaviors runs against 1.20.4. The 1.21.4 and 1.21.8 compatibility cases check equipment, spruce plank recipes, crafting, chest installation and an owner query. Pass `--version=1.21.4` or `--version=1.21.8` to the duration test to try another supported fixture. Snapshots for those versions include the version in the filename. Other game versions may behave differently.
 
@@ -47,7 +50,7 @@ This creates a temporary survival world with several oak trunks and an empty inv
 | `src/index.js`, `src/runtime/session.js` | Startup, shutdown, event handling, interruption and serialized decisions |
 | `src/runtime/autonomy.js`, `objectives.js` | Project priority, completion, result tracking and retry limits |
 | `src/runtime/production.js`, `storage.js`, `stock.js` | Recipe dependencies, withdrawal, stockpiling and recovery supplies |
-| `src/runtime/resources.js`, `prospect.js`, `builds.js`, `entrance.js` | Surveying, mines, construction and gates |
+| `src/runtime/resources.js`, `quarry.js`, `prospect.js`, `builds.js`, `entrance.js` | Surveying, mines, construction and gates |
 | `src/runtime/garden.js`, `grove.js`, `recovery.js` | Crop cycles, tree replanting and item recovery |
 | `src/minecraft/` | Mineflayer actions, observations, movement constraints and server-side result checks |
 | `src/runtime/memory.js`, `waypoints.js` | World identity, validation, migration and ordered atomic writes |
