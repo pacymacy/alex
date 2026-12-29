@@ -74,6 +74,8 @@ These are observations from individual runs on this branch. Timing depends on th
 
 `npm run verify` passed on Node 22.24.0 and 24.22.3 at `653788a`. After the preflight update in `99f7e06`, a fresh GitHub checkout passed the same checks on Node 24 and the scenarios and unit tests passed again on Node 22. Each full run passed seven scenarios, 104 unit tests and 37 integration tests. Eight timing-sensitive client cases also passed in four consecutive runs. They cover owner cancellation and stock targets, threat interruption, respawn pickup, shelter gates, thunderstorms, shield use and delayed item metadata.
 
+The optional journal browser checks passed at all five widths. A separate install with `npm ci --omit=dev --ignore-scripts` loaded the gameplay modules, preserved an isolated local configuration, verified the 37-minute save and exported its journal. The preflight summary correctly counted one chest and six structures.
+
 | Run | Starting conditions and result |
 | --- | --- |
 | Field, six soil layers (`662a78c`) | Started empty, descended a 15-step quarry and finished with a stone pickaxe, installed chest and furnace, bread and torches. 203 seconds, 113 successful actions, zero failures. |
@@ -98,6 +100,10 @@ Each row comes from the final report of a separate `--challenge` run. The build 
 | `ffd5bec` | 1.21.8 | 77 | 611 | 2 | 8 / 8 | 5 / 5 |
 | `be3c7b5` | 1.20.4 | 56 | 527 | 1 | 6 / 6 | 5 / 5 |
 | `bd6b60c` | 1.21.8 | 37 | 439 | 0 | 4 / 4 | 5 / 5 |
+| `8a5ec86` | 1.21.4 | 24 | 339 | 2 | 2 / 2 | 5 / 5 |
+| `653788a` | 1.20.4 | 9 | 277 | 0 | 1 / 1 | 1 / 5 |
+
+The nine-minute check ended with all 24 sectors mapped and one trail light built. It finished before the stock request and inventory loss events. The 24-minute check reached the stock request and completed it.
 
 The 126-minute run exposed a repeated failure when trying to place torches on two-block pillars from flat ground. All 148 timeouts were in that step. Commit `e70900a` shortened the posts by one block, and a dedicated integration case now verifies the placement angle. The later runs used the shorter posts. Occasional travel and mining timeouts still occurred. These tests are evidence of progress and recovery under the scripted conditions. The mob fixture does not simulate combat damage.
 
