@@ -9,6 +9,7 @@ import { handleCommand, personality } from "./commands.js";
 import { recordSurvey } from "./resources.js";
 import { complete, recordResults } from "./objectives.js";
 import { inspectStructure } from "./builds.js";
+import { updateStock } from "./stock.js";
 import { dimensionOf, recordDeath } from "./memory.js";
 
 function report(error) {
@@ -34,12 +35,17 @@ export function startSession(bot, config, planner, memory) {
   let observationTimer;
   const runtime = { bot, config, planner, state, memory, interrupt, manual, tick };
 
+  function observe() {
+    state.area = memory.observe(bot);
+    updateStock(state.area, memory.data.inventory.snapshot);
+  }
+
   function observeChanges() {
     if (observationTimer || !state.ready || closing) return;
     observationTimer = setTimeout(() => {
       observationTimer = null;
       if (!state.ready || closing || state.busy || bot.currentWindow) return;
-      memory.observe(bot);
+      observe();
       memory.save().catch(report);
     }, 350);
   }
@@ -64,13 +70,13 @@ export function startSession(bot, config, planner, memory) {
     const job = { source, controller };
     current = job;
     try {
-      state.area = memory.observe(bot);
+      observe();
       job.promise = task(controller.signal);
       return await job.promise;
     } catch (error) {
       if (!controller.signal.aborted) report(error);
     } finally {
-      if (state.ready && !bot.currentWindow) memory.observe(bot);
+      if (state.ready && !bot.currentWindow) observe();
       current = null;
       state.busy = false;
       memory.save().catch(report);
@@ -82,6 +88,9 @@ export function startSession(bot, config, planner, memory) {
     if (!plan?.actions?.length) return [];
     const area = state.area;
     state.lastPlanSummary = `[${source}] ${plan.summary ?? ""}`;
+    // Let live viewers see a long journey before it ends. The action is
+    // recorded as successful only after the actual result is observed.
+    if (source === "auto" && plan.actions[0].type !== "wait") memory.save().catch(report);
     if (plan.say) await safeChat(bot, state, config.chatCooldownMs, plan.say);
     const results = await executeActions(bot, plan.actions, {
       config, state, signal, persistWaypoints: memory.save
@@ -218,7 +227,7 @@ export function startSession(bot, config, planner, memory) {
     bot.inventory?.off("updateSlot", observeChanges);
     bot.off("heldItemChanged", observeChanges);
     bot.off("health", observeChanges);
-    if (state.ready && !bot.currentWindow) memory.observe(bot);
+    if (state.ready && !bot.currentWindow) observe();
     if (state.ready) interrupt();
     state.ready = false;
     await memory.save();

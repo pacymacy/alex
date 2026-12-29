@@ -1,4 +1,5 @@
 import { asVec } from "../minecraft/steps.js";
+import { isDrop, droppedItem } from "../minecraft/drops.js";
 import { findNearbyHostiles, isNight } from "../minecraft/survival.js";
 import { point } from "./memory.js";
 import { isBlocked } from "./objectives.js";
@@ -31,9 +32,9 @@ export function recover(ctx) {
     next.actions[0].recovery = true;
     return next;
   }
-  const drops = Object.values(bot.entities).filter(e => e.name === "item" && e.position.distanceTo(death) < 6);
+  const drops = Object.values(bot.entities).filter(e => isDrop(e) && e.position.distanceTo(death) < 6);
   for (const drop of drops) {
-    const item = drop.getDroppedItem?.();
+    const item = droppedItem(drop);
     const pos = point(drop.position);
     if (!item || isBlocked(area, pos) || !safeLanding(bot, pos)) continue;
     if (death.carried && !death.carried[item.name]) continue;

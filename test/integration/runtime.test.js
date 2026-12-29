@@ -232,9 +232,14 @@ test("owner stock targets work without a model, persist across pause and stop on
   const readStock = async () => JSON.parse(await readFile(dir + file, "utf8")).dimensions.overworld.stock;
   assert.equal((await readStock()).count, 8);
   assert.equal(scene.stats.crafts, 0);
-  world.command("resume");
-  await world.until(async () => (await readStock()).completedAt, 10000);
-  world.command("pause");
+  world.command("tick");
+  await world.until(() => world.output.includes("set_waypoint=OK"));
+  world.command("tick");
+  await world.until(async () => (await readStock()).progress === 4);
+  world.command("tick");
+  // The target must finish at the final craft even when no further
+  // decisions run. A paused bot cannot rely on its next automatic tick.
+  await world.until(async () => (await readStock()).completedAt);
   world.command("find torch");
   await world.until(() => world.messages.some(m => m.includes("torch in pack x8")));
   assert.equal(scene.stats.crafts, 2);
@@ -292,4 +297,24 @@ test("when a hostile corners Alex it raises the equipped shield and drops it pro
   world.command("pause");
   await world.until(() => released, 1000);
   await world.until(() => world.messages.some(m => m.includes("[alex] paused")));
+});
+
+test("Alex walks to a freshly mined item before its metadata arrives and requires inventory growth", async t => {
+  const world = await startWorld(t);
+  const log = world.position.offset(6, 0, 0).floored();
+  const drop = log.offset(0.5, 0.1, 0.5);
+  world.block(log, "oak_log");
+  let spawned = false;
+  world.client.on("block_dig", ({ status }) => {
+    if (status !== 2) return;
+    world.block(log, "air");
+    world.mob("item", drop);
+    spawned = true;
+  });
+  await world.until(() => spawned && world.position.distanceTo(drop) < 1.2, 12000);
+  assert.doesNotMatch(world.output, /mine_block=OK/);
+  world.slot(9, "oak_log");
+  world.client.write("entity_destroy", { entityIds: [99] });
+  await world.until(() => world.output.includes("mine_block=OK"));
+  assert.doesNotMatch(world.output, /UNKNOWN_ERROR/);
 });

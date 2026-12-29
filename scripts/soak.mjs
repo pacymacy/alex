@@ -6,10 +6,12 @@ import { scriptedWorld } from "../test/support/protocol-world.js";
 const minutes = Number(process.argv[2] ?? 10);
 const challenge = process.argv.includes("--challenge");
 const snapshot = process.argv.includes("--snapshot");
+const version = process.argv.find(arg => arg.startsWith("--version="))?.slice(10) ?? "1.20.4";
+if (!["1.20.4", "1.21.4", "1.21.8"].includes(version)) throw new Error("Unsupported fixture version");
 if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 360) throw new Error("Specify up to 360 minutes");
 let cleanup;
 try {
-  const world = await startWorld({ after: fn => { cleanup = fn; } }, {}, { radius: 3 });
+  const world = await startWorld({ after: fn => { cleanup = fn; } }, {}, { radius: 3, version });
   const scene = scriptedWorld(world);
   const started = Date.now();
   const end = started + minutes * 60000;
@@ -67,11 +69,11 @@ try {
       }
       case 1:
         night = true;
-        world.client.write("update_time", { age: 15000n, time: 15000n });
+        world.client.write("update_time", { age: 15000n, time: 15000n, tickDayTime: true });
         break;
       case 2:
         night = false;
-        world.client.write("update_time", { age: 25000n, time: 1000n });
+        world.client.write("update_time", { age: 25000n, time: 1000n, tickDayTime: true });
         world.mob("zombie", world.position.offset(3, 0, 0), 101);
         threats++;
         break;
@@ -117,7 +119,7 @@ try {
     const data = await load();
     const area = data.dimensions.overworld;
     console.log(JSON.stringify({
-      elapsed: Math.round((Date.now() - started) / 1000), actions, reasons, actionsByType, ...scene.stats,
+      version, elapsed: Math.round((Date.now() - started) / 1000), actions, reasons, actionsByType, ...scene.stats,
       position: world.position.floored(), items: data.inventory?.snapshot.items,
       gear: data.inventory?.snapshot.equipment, goal: area?.current?.label,
       milestones: Object.keys(area?.milestones ?? {}), chests: area?.chests.length,
@@ -160,8 +162,9 @@ try {
   if (world.child.exitCode !== 0 || !actions) throw new Error("Invalid session");
   if (snapshot) {
     await mkdir("data", { recursive: true });
-    await writeFile("data/soak-memory.json", JSON.stringify(await load(), null, 2) + "\n");
-    console.log("Saved offline test memory to data/soak-memory.json");
+    const path = version === "1.20.4" ? "data/soak-memory.json" : "data/soak-memory-" + version + ".json";
+    await writeFile(path, JSON.stringify(await load(), null, 2) + "\n");
+    console.log("Saved offline test memory to " + path);
   }
 } finally {
   await cleanup?.();

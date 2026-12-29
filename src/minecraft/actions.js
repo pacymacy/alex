@@ -1,4 +1,5 @@
 import { tendCrop } from "./farming.js";
+import { droppedItem } from "./drops.js";
 import { normalizeWaypointName } from "../runtime/waypoints.js";
 import { dimensionOf, samePoint } from "../runtime/memory.js";
 import { findNearbyHostiles, findBestFoodItem } from "./survival.js";
@@ -78,7 +79,7 @@ async function runAction(bot, action, context, steps) {
     case "collect_drop": {
       const drop = bot.entities[action.entityId];
       const death = area.lastDeath;
-      if (!death || drop?.getDroppedItem?.()?.name !== action.item ||
+      if (!death || droppedItem(drop)?.name !== action.item ||
           drop.position.distanceTo(action.position) > 2 || drop.position.distanceTo(death) > 6) {
         throw failure("NO_TARGET", "Dropped item moved or disappeared");
       }

@@ -1,4 +1,5 @@
-import { failure, asVec, goals } from "./steps.js";
+import { failure, asVec } from "./steps.js";
+import { visibleDrops, findDrop, approachDrop } from "./drops.js";
 import { freeSlots, itemCounts, remainingUses } from "./inventory.js";
 import { findNearbyHostiles } from "./survival.js";
 import { samePoint } from "../runtime/memory.js";
@@ -83,6 +84,7 @@ export async function mineBlock(bot, action, area, steps) {
     throw failure("CANNOT_DIG", "Block unavailable");
   }
   const before = itemCounts(bot.inventory.items());
+  const previous = visibleDrops(bot);
   await steps.do(() => bot.dig(block, true, face));
   if (bot.blockAt(pos)?.name === block.name) throw failure("CANNOT_DIG", "Block still present");
   if (bot.game.gameMode === "creative" || action.clearOnly) return;
@@ -91,12 +93,7 @@ export async function mineBlock(bot, action, area, steps) {
     return drops.some(name => (after[name] ?? 0) > (before[name] ?? 0));
   };
   if (await steps.until(collected, 650)) return;
-  const drop = Object.values(bot.entities).find(e =>
-    e.position?.distanceTo(pos) < 3 && drops.includes(e.getDroppedItem?.()?.name)
-  );
-  if (drop) {
-    const { x, y, z } = drop.position;
-    await steps.move(new goals.GoalNear(x, y, z, 1), 5000);
-  }
+  const drop = findDrop(bot, pos, drops, previous);
+  if (drop) await approachDrop(bot, drop, steps, collected);
   if (!await steps.until(collected)) throw failure("NO_DROP", "Did not collect " + drops.join(" or "));
 }
