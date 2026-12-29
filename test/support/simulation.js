@@ -9,6 +9,8 @@ import { recordResults } from "../../src/runtime/objectives.js";
 import { SMELTS } from "../../src/minecraft/workshop.js";
 import { asVec } from "../../src/minecraft/steps.js";
 import { nearbyPlacement } from "../../src/minecraft/placement.js";
+import { inventorySnapshot } from "../../src/minecraft/inventory.js";
+import { logChanges } from "../../src/runtime/ledger.js";
 
 const data = minecraftData("1.20.4");
 const key = p => [p.x, p.y, p.z].join(",");
@@ -170,7 +172,12 @@ export function simulation(inventory = {}, persona = "default") {
     state.tickCount++;
     const next = buildAutonomyPlan(bot, state);
     trace.push(next.summary);
-    for (const action of next.actions) apply(action);
+    for (const action of next.actions) {
+      const before = inventorySnapshot(bot);
+      apply(action);
+      logChanges(state.area, before, inventorySnapshot(bot), point(action.position ?? bot.entity.position),
+        action, { reasonCode: "OK" });
+    }
     recordResults(state.area, next, next.actions.map(() => ({ ok: true, reasonCode: "OK" })));
     return next;
   }

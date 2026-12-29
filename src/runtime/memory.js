@@ -3,6 +3,7 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { inventorySnapshot } from "../minecraft/inventory.js";
 import { loadWaypoints, sanitizeWaypoints } from "./waypoints.js";
+import { carriedItems, logChanges } from "./ledger.js";
 
 const isRecord = value => Boolean(value && typeof value === "object" && !Array.isArray(value));
 
@@ -58,6 +59,15 @@ const validName = name => typeof name === "string" && /^[a-z0-9_]{1,80}$/.test(n
 const validCounts = counts => isRecord(counts) && Object.entries(counts).every(([name, count]) =>
   validName(name) && Number.isSafeInteger(count) && count >= 0);
 
+function validChange(change) {
+  const itemName = name => name === null || validName(name);
+  return validPosition(change) && validName(change.type) && Number.isFinite(change.at) &&
+    typeof change.code === "string" && Number.isSafeInteger(change.count) && change.count > 0 &&
+    isRecord(change.items) && Object.entries(change.items).every(([name, n]) => validName(name) && Number.isSafeInteger(n)) &&
+    isRecord(change.gear) && Object.entries(change.gear).every(([slot, pair]) =>
+      ["head", "torso", "legs", "feet", "off-hand"].includes(slot) && itemName(pair?.previous) && itemName(pair?.next));
+}
+
 function validRoute(route, maxLength = 64) {
   return validPosition(route?.entrance) && [0, 1, 2, 3].includes(route.direction) &&
     (!route.next || validPosition(route.next)) &&
@@ -107,6 +117,8 @@ export function validateMemory(data) {
         !area.chests.every(s => validPosition(s) && s.name === "chest" && validCounts(s.items) &&
           (!s.space || validCounts(s.space))) ||
         !area.structures.every(validStructure)) throw new Error("Invalid station, chest or structure");
+    if (area.changes !== undefined && (!Array.isArray(area.changes) || area.changes.length > 80 ||
+        !area.changes.every(validChange))) throw new Error("Invalid inventory change history");
     if (!area.blocked.every(validPosition) || !area.resources.every(p => validPosition(p) && validName(p.name)) ||
         (area.grove && (!Array.isArray(area.grove) || !area.grove.every(p =>
           validPosition(p) && validName(p.log) && validName(p.sapling) && p.sapling.endsWith("_sapling")))) ||
@@ -171,13 +183,16 @@ export async function openMemory(config, directory = "data") {
     }
     return data.dimensions[dimension];
   }
-  function observe(bot) {
+  function observe(bot, action, result) {
     const next = inventorySnapshot(bot);
-    if (JSON.stringify(data.inventory?.snapshot) !== JSON.stringify(next)) {
-      data.inventory = { at: Date.now(), snapshot: next };
-    }
     const dimension = dimensionOf(bot);
     const pos = bot.entity?.position;
+    const previous = data.inventory?.snapshot;
+    if (JSON.stringify(previous) !== JSON.stringify(next)) {
+      const location = validPosition(action?.position) ? action.position : pos;
+      if (validPosition(location)) logChanges(area(dimension), previous, next, point(location), action, result);
+      data.inventory = { at: Date.now(), snapshot: next };
+    }
     if (pos && [pos.x, pos.y, pos.z].every(Number.isFinite)) {
       const current = {
         dimension, ...point(pos), health: bot.health, food: bot.food,
@@ -199,11 +214,7 @@ export function recordDeath(bot, memory) {
   if (!position || ![position.x, position.y, position.z].every(Number.isFinite)) return;
   const at = Date.now();
   const location = point(position);
-  const inventory = memory.data.inventory?.snapshot;
-  const carried = { ...inventory?.items };
-  for (const [slot, item] of Object.entries(inventory?.equipment ?? {})) {
-    if (slot !== "hand" && item) carried[item.name] = (carried[item.name] ?? 0) + item.count;
-  }
+  const carried = carriedItems(memory.data.inventory?.snapshot);
   memory.area(dimension).lastDeath = { ...location, at, attempts: 0, carried, recovered: {} };
   memory.data.waypoints.last_death = {
     ...location, dimension, updatedAt: new Date(at).toISOString()

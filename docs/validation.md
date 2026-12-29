@@ -55,6 +55,7 @@ This creates a temporary survival world with several oak trunks and an empty inv
 | `src/runtime/autonomy.js`, `objectives.js` | Project priority, completion, result tracking and retry limits |
 | `src/runtime/production.js`, `storage.js`, `stock.js` | Recipe dependencies, withdrawal, stockpiling and recovery supplies |
 | `src/runtime/resources.js`, `quarry.js`, `prospect.js`, `expedition.js`, `cave.js` | Surveying, stone collection, access stairs, deep mining trips and branches |
+| `src/runtime/connection.js`, `ledger.js` | Connection retry limits and observed item changes |
 | `src/runtime/builds.js`, `entrance.js`, `bed.js` | Shelter, trail lights, gates and furnishings |
 | `src/runtime/garden.js`, `grove.js`, `recovery.js` | Crop cycles, tree replanting and item recovery |
 | `src/minecraft/` | Mineflayer actions, observations, movement constraints and server-side result checks |

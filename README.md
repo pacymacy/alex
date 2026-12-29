@@ -68,6 +68,7 @@ Only the configured owner can issue commands. Use public chat or whisper the bot
 | `!alex journal`, `!alex builds`, `!alex garden` | Inspect milestones, building progress, workstations, crops and trees |
 | `!alex inv`, `!alex eq`, `!alex chests` | Check pack, gear wear and last observed chest contents |
 | `!alex find iron_ingot` | Look up carried, equipped and stored items or known block locations |
+| `!alex log iron_ingot` | See recent item changes, including materials used for crafting or moved to chests |
 | `!alex stock list`, `!alex stock bread 12` | List supported targets or set a one-time request for 1–64 items |
 | `!alex stock`, `!alex stock cancel` | Check or clear a request |
 | `!alex wp set camp`, `!alex wp goto camp` | Remember and revisit a point in the current dimension |

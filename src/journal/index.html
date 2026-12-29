@@ -90,7 +90,7 @@
       <div class="layout">
         <article>
           <div class="heading"><h2>Item ledger</h2><input id="filter" type="search" placeholder="Find an item" aria-label="Find an item"></div>
-          <p class="meta">Pack includes the main hand. Worn includes armor and the off-hand. Chest counts are the last known amounts in this dimension.</p>
+          <p class="meta">Select an item for its history. Pack includes the main hand. Worn includes armor and the off-hand. Chests show last known amounts in this dimension.</p>
           <div id="ledger"></div>
         </article>
         <div class="stack">
@@ -102,7 +102,15 @@
     </section>
     <section id="history" hidden>
       <div class="layout">
-        <article><h2>Recent projects</h2><div id="timeline"></div></article>
+        <div class="stack">
+          <article>
+            <div class="heading"><h2>Item history</h2><input id="change-filter" type="search" placeholder="Item or action" aria-label="Filter item history"></div>
+            <p class="meta">Changes to carried items and gear. Repeated actions show totals and the most recent location.</p>
+            <div id="changes"></div>
+            <button type="button" class="open" id="more" hidden>Show more changes</button>
+          </article>
+          <article><h2>Recent projects</h2><div id="timeline"></div></article>
+        </div>
         <div class="stack">
           <article><h2>Milestones</h2><div id="milestones"></div></article>
           <article><h2>Action outcomes</h2><div id="stats"></div></article>

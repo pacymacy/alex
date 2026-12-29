@@ -13,6 +13,7 @@ const empty = text => element("p", text, "meta");
 
 let snapshot;
 let ledger = [];
+let changeLimit = 8;
 let selectedPlace;
 let paused = false;
 
@@ -78,8 +79,11 @@ function renderMap(area, dimension, here) {
   for (const plot of area.grove ?? []) places.push({ ...plot, label: format(plot.sapling), color: "#42824c" });
   for (const p of area.resources.slice(0, 10)) places.push({ ...p, label: format(p.name), color: "#386d97" });
   const sectors = Object.values(area.sectors ?? {});
-  byId("survey").textContent = sectors.length + " / 24 sectors mapped";
-  const points = [...places, ...sectors];
+  const routes = mineRoutes(area);
+  const steps = routes.flatMap(([site]) => site.route);
+  byId("survey").textContent = !sectors.length && steps.length
+    ? steps.length + " tunnel steps mapped" : sectors.length + " / 24 sectors mapped";
+  const points = [...places, ...sectors, ...steps];
   if (!points.length) {
     fill("map", [], "No map data yet.");
     byId("location").replaceChildren();
@@ -118,7 +122,7 @@ function renderMap(area, dimension, here) {
     map.append(svg("circle", { cx: x(sector), cy: y(sector), r: Math.max(5, scale * 8), fill: "#88b186", opacity: 0.18 }));
     map.append(svg("circle", { cx: x(sector), cy: y(sector), r: 2, fill: "#7b9a7b" }));
   }
-  for (const [site] of mineRoutes(area)) {
+  for (const [site] of routes) {
     if (!site.route.length) continue;
     const path = [site.entrance, ...site.route];
     map.append(svg("polyline", { points: path.map(p => x(p) + "," + y(p)).join(" "),
@@ -143,7 +147,10 @@ function renderMap(area, dimension, here) {
     const title = svg("title");
     title.textContent = p.label + " · " + coord(p);
     dot.append(title);
-    dot.addEventListener("click", () => select(index));
+    dot.addEventListener("click", () => {
+      select(index);
+      chips[index].scrollIntoView({ block: "nearest" });
+    });
     map.append(dot);
     const chip = element("button", p.label);
     chip.style.setProperty("--dot", p.color);
@@ -177,8 +184,9 @@ function model(build) {
   return art;
 }
 
-function renderBuilds(builds) {
-  const completed = builds.filter(build => build.status === "complete").length;
+function renderBuilds(builds, routes) {
+  const completed = builds.filter(build => build.status === "complete").length +
+    routes.filter(([site]) => ["complete", "finished"].includes(site.status)).length;
   byId("build-count").textContent = completed + " complete";
   function projectFor(build) {
     const project = element("div", undefined, "project");
@@ -216,10 +224,50 @@ function renderLedger() {
   const rows = ledger.filter(([item]) => format(item).toLowerCase().includes(search));
   for (const [item, carried, worn, stored] of rows) {
     const tr = element("tr");
-    for (const value of [format(item), carried, worn, stored, carried + worn + stored]) tr.append(element("td", value));
+    const name = element("td");
+    const jump = element("button", format(item), "jump");
+    jump.addEventListener("click", () => {
+      byId("change-filter").value = readable(item);
+      changeLimit = 8;
+      renderChanges();
+      document.querySelector('[data-tab="history"]').click();
+      byId("change-filter").focus({ preventScroll: true });
+      window.scrollTo(0, 0);
+    });
+    name.append(jump);
+    tr.append(name);
+    for (const value of [carried, worn, stored, carried + worn + stored]) tr.append(element("td", value));
     table.append(tr);
   }
   fill("ledger", rows.length ? [table] : [], "No matching items.");
+}
+
+function renderChanges() {
+  const search = byId("change-filter").value.trim().toLowerCase().replaceAll("_", " ");
+  const area = snapshot.data.dimensions[byId("dimension").value];
+  const matches = (area.changes ?? []).filter(entry => {
+    const words = [entry.type, ...Object.keys(entry.items), ...Object.keys(entry.gear)];
+    for (const pair of Object.values(entry.gear)) words.push(pair.previous, pair.next);
+    return words.some(word => readable(word).toLowerCase().includes(search));
+  });
+  fill("changes", matches.slice(0, changeLimit).map(entry => {
+    const block = element("div", undefined, "detail");
+    const label = entry.type === "inventory" ? "Inventory update" : format(entry.type);
+    const title = label + (entry.count > 1 ? " × " + entry.count : "");
+    const result = ["OK", "OBSERVED"].includes(entry.code) ? "" : " · " + format(entry.code.toLowerCase());
+    block.append(element("strong", title + result), empty(date(entry.at) + " · " + coord(entry)));
+    const amounts = element("div", undefined, "deltas");
+    for (const [item, n] of sorted(entry.items)) {
+      amounts.append(element("span", (n > 0 ? "+" : "−") + Math.abs(n) + " " + readable(item), n > 0 ? "gain" : "cost"));
+    }
+    for (const [slot, pair] of Object.entries(entry.gear)) {
+      amounts.append(element("span", format(slot) + " · " + readable(pair.previous ?? "empty") +
+        " → " + readable(pair.next ?? "empty"), "gear-change"));
+    }
+    block.append(amounts);
+    return block;
+  }), search ? "No matching changes in the recent history." : "No inventory changes recorded yet.");
+  byId("more").hidden = matches.length <= changeLimit;
 }
 
 function render() {
@@ -250,8 +298,8 @@ function render() {
     metric("Deaths", data.deaths)
   );
   renderMap(area, dimension, here);
-  renderBuilds(area.structures);
   const routes = mineRoutes(area);
+  renderBuilds(area.structures, routes);
   if (!area.structures.length && routes.length) byId("builds").replaceChildren();
   for (const [site, label] of routes) {
     const { route, lights, status, entrance } = site;
@@ -290,6 +338,7 @@ function render() {
   ledger = [...new Set([...Object.keys(inv.items), ...Object.keys(equipped), ...Object.keys(stored)])].sort()
     .map(item => [item, inv.items[item] ?? 0, equipped[item] ?? 0, stored[item] ?? 0]);
   renderLedger();
+  renderChanges();
   fill("garden", [...(area.garden ?? []), ...(area.grove ?? [])].map(p =>
     row(format(p.crop ?? p.sapling) + " · " + coord(p), format(p.status))));
   fill("timeline", area.history.map(entry => {
@@ -328,6 +377,14 @@ document.querySelectorAll("nav button").forEach(button => button.addEventListene
 }));
 byId("dimension").addEventListener("change", render);
 byId("filter").addEventListener("input", renderLedger);
+byId("change-filter").addEventListener("input", () => {
+  changeLimit = 8;
+  renderChanges();
+});
+byId("more").addEventListener("click", () => {
+  changeLimit += 12;
+  renderChanges();
+});
 byId("open").addEventListener("click", () => {
   if (!snapshot.live) return byId("file").click();
   paused = !paused;

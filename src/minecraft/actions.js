@@ -46,9 +46,10 @@ export async function executeActions(bot, actions, context) {
       const message = String(error?.message ?? error).slice(0, 200);
       console.warn(`[action:${type}] ${reasonCode} ${message}`);
       results.push({ type, ok: false, reasonCode, error: message, durationMs: Date.now() - started });
-      break; // Never mark a waypoint after a failed move, etc.
     }
-    if (type === "stop") break;
+    const result = results.at(-1);
+    context.afterAction?.(action, result);
+    if (!result.ok || type === "stop") break; // Never mark a waypoint after a failed move.
   }
   return results;
 }

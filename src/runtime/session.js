@@ -38,8 +38,8 @@ export function startSession(bot, config, planner, memory, controls) {
   let observationTimer;
   const runtime = { bot, config, planner, state, memory, interrupt, manual, tick };
 
-  function observe() {
-    state.area = memory.observe(bot);
+  function observe(action, result) {
+    state.area = memory.observe(bot, action, result);
     updateStock(state.area, memory.data.inventory.snapshot);
   }
 
@@ -105,7 +105,10 @@ export function startSession(bot, config, planner, memory, controls) {
     if (source === "auto" && plan.actions[0].type !== "wait") memory.save().catch(report);
     if (plan.say) await safeChat(bot, state, config.chatCooldownMs, plan.say);
     const results = await executeActions(bot, plan.actions, {
-      config, state, signal, persistWaypoints: memory.save
+      config, state, signal, persistWaypoints: memory.save,
+      afterAction(action, result) {
+        if (state.ready && !bot.currentWindow) observe(action, result);
+      }
     });
     state.lastResults = results;
     recordResults(area, plan, results, source, bot.entity.position);

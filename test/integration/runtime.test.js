@@ -98,6 +98,10 @@ test("Alex crafts from logs, operates its table and opens its own chest", async 
   assert.ok(fixture.stats.crafts >= 5);
   assert.ok(fixture.stats.opens >= 3);
   assert.doesNotMatch(world.output, /UNKNOWN_ERROR|NO_RECIPE|TIMEOUT/);
+  world.command("log wooden_pickaxe");
+  await world.until(() => world.messages.some(m => m.includes("craft_item +1 wooden_pickaxe")));
+  world.command("log chest");
+  await world.until(() => world.messages.some(m => m.includes("place_block -1 chest")));
 });
 
 test("threats interrupt ongoing work, trigger flight and leave the loop responsive", async t => {
@@ -180,6 +184,8 @@ test("Alex stores surplus in its newly installed chest", async t => {
   assert.equal(fixture.inventory.find(i => i?.name === "coal").count, 24);
   world.command("chests");
   await world.until(() => world.messages.some(m => m.includes("coal x36")));
+  world.command("log coal");
+  await world.until(() => world.messages.some(m => m.includes("store_items -36 coal @")));
 });
 
 test("Cave Dweller digs and walks down a three-step staircase before marking home", async t => {
