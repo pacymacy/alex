@@ -17,7 +17,7 @@ export async function loadWaypoints(customPath) {
     if (error?.code === "ENOENT") {
       return {};
     }
-    throw new Error(`Failed to load waypoints from ${filePath}: ${error.message}`);
+    throw new Error(`Failed to load waypoints from ${filePath}: ${error.message}`, { cause: error });
   }
 }
 

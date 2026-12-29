@@ -164,7 +164,7 @@ function renderMap(area, dimension, here) {
   else byId("location").replaceChildren(empty("Surveyed terrain"));
 }
 
-function model(build) {
+function buildingModel(build) {
   const art = svg("svg", { viewBox: "-56 -60 112 106", "aria-hidden": true });
   const blocks = [...build.blocks].sort((a, b) => (a.y - b.y) || (a.z + a.x - b.z - b.x));
   for (const block of blocks) {
@@ -200,7 +200,7 @@ function renderBuilds(builds, routes) {
       element("code", coord(build)));
     if (build.gate) info.append(element("span", format(build.gate.name) + (build.gate.open ? " open" : " closed"), "meta"));
     if (build.bed) info.append(element("span", format(build.bed.name) + " · Nights slept " + build.bed.nights, "meta"));
-    project.append(model(build), info);
+    project.append(buildingModel(build), info);
     return project;
   }
   const isLight = build => build.id.startsWith("beacon_") && build.status === "complete";

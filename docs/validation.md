@@ -2,16 +2,17 @@
 
 ## Reproduce the checks
 
-Use a clean checkout, Node 22 or newer and `npm ci`. Run commands at the repository root. Tests use disposable directories, a synthetic bot identity and loopback ports. No Minecraft credentials or model keys are needed.
+Use a clean checkout, Node 24 (or Node 22.13+ on the 22 line) and `npm ci`. Run commands at the repository root. Tests use disposable directories, a synthetic bot identity and loopback ports. No Minecraft credentials or model keys are needed.
 
 | Command | Coverage |
 | --- | --- |
 | `npm run check` | Parse every JavaScript file under `src`, `scripts` and `test`. |
+| `npm run lint` | Run ESLint with separate rules for browser and Node globals, including undefined variables, unreachable paths and unchecked shadowing. |
 | `npm run scan:secrets` | Check tracked text for several common model API key patterns. This is a limited heuristic. |
 | `npm run test:scenarios` | Run the seven original deterministic gameplay scenarios with their updated prerequisites. |
 | `npm test` | Run the scenarios plus Node tests for decisions, storage, memory, setup, survival and provider behavior. |
 | `npm run test:integration` | Join scripted Minecraft Java 1.20.4, 1.21.4 and 1.21.8 servers as a real Mineflayer client and test the optional journal reader. Requires local socket and subprocess permissions. |
-| `npm run verify` | Run the syntax, secret, scenario, unit and integration checks and build the demo journal. |
+| `npm run verify` | Run syntax, lint, secret, scenario, unit and integration checks and build the demo journal. |
 | `npm run test:field -- 4` | Start empty on grass with four soil layers, water, trees and no exposed stone, food or ores. Set the depth from one to six. Allow up to eight minutes. |
 | `npm run test:cave -- --snapshot` | Equip a miner at the surface, then require a workshop in solid rock, two branch endpoints and a navigable return trip. Save `data/soak-memory-cave.json`. |
 | `npm run test:expedition -- --snapshot` | Start at a supplied base, dig toward a sealed diamond vein near Y −40, climb back and craft a diamond pickaxe. Save `data/soak-memory-diamond.json`. |

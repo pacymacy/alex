@@ -8,7 +8,7 @@ Ask `!alex why` in game to see the current project, the reason for choosing it a
 
 ## Try it without a server
 
-Use Node.js 22 or newer. The repository's `.nvmrc` selects Node 24.
+Use Node.js 24, as selected by `.nvmrc`. The bot runs on Node 22 or newer. Development checks on Node 22 require 22.13 or later.
 
 ```sh
 npm ci
@@ -90,7 +90,7 @@ npm run verify
 npm run soak -- 14 --challenge --snapshot
 ```
 
-Verification runs syntax checks, a tracked-file secret scan, deterministic scenarios, unit tests, loopback integration tests and a journal demo build. The optional soak uses a real Mineflayer client against a scripted local Minecraft protocol fixture. No account or model is required. Read the [validation notes](docs/validation.md) for assumptions and results.
+Verification runs syntax checks, ESLint, a tracked-file secret scan, deterministic scenarios, unit tests, loopback integration tests and a journal demo build. The optional soak uses a real Mineflayer client against a scripted local Minecraft protocol fixture. No account or model is required. Read the [validation notes](docs/validation.md) for assumptions and results.
 
 - [Operator guide](docs/guide.md)
 - [Project structure and validation](docs/validation.md)

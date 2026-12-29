@@ -21,7 +21,7 @@ async function trial() {
     squid = requireServer("flying-squid");
   } catch (error) {
     if (error.code !== "MODULE_NOT_FOUND") throw error;
-    throw new Error("Install Flying Squid first. See docs/validation.md.");
+    throw new Error("Install Flying Squid first. See docs/validation.md.", { cause: error });
   }
   const settings = requireServer("flying-squid/config/default-settings.json");
   const cwd = await mkdtemp(join(tmpdir(), "alex-independent-"));

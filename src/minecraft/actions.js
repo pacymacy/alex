@@ -56,8 +56,12 @@ export async function executeActions(bot, actions, context) {
   return results;
 }
 
+export function cleanChatText(text) {
+  return String(text ?? "").replace(/[\p{Cc}§]/gu, " ").trim();
+}
+
 export async function safeChat(bot, state, cooldownMs, rawMessage) {
-  const message = String(rawMessage ?? "").replace(/[\x00-\x1f\x7f§]/g, " ").trim();
+  const message = cleanChatText(rawMessage);
   if (!message || message.startsWith("/")) return;
   const now = Date.now();
   if (state.lastChatAt > 0 && now - state.lastChatAt < cooldownMs) return;

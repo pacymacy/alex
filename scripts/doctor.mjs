@@ -31,7 +31,7 @@ try {
     console.log("Save file OK.", Object.keys(snapshot.data.dimensions).length, "dimensions recorded.");
   } catch (error) {
     if (error.code !== "ENOENT" && !error.message.includes("No saved session")) {
-      throw new Error("Cannot read world memory. Repair or move " + worldPath(config) + " before starting.");
+      throw new Error("Cannot read world memory. Repair or move " + worldPath(config) + " before starting.", { cause: error });
     }
     console.log("A new world record will start on join.");
   }

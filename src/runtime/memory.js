@@ -159,7 +159,7 @@ export async function openMemory(config, directory = "data") {
     validateMemory(data);
   } catch (error) {
     if (error.code !== "ENOENT") {
-      throw new Error(`Cannot read ${file}. Repair or move it before restarting. ${error.message}`);
+      throw new Error(`Cannot read ${file}. Repair or move it before restarting. ${error.message}`, { cause: error });
     }
     const existing = await fs.readdir(path.dirname(file)).catch(readError => {
       if (readError.code === "ENOENT") return [];

@@ -1,5 +1,5 @@
 import pathfinder from "mineflayer-pathfinder";
-import { executeActions, safeChat, hasEdibleFood } from "../minecraft/actions.js";
+import { executeActions, safeChat, cleanChatText, hasEdibleFood } from "../minecraft/actions.js";
 import { emergency, survivalMovements } from "../minecraft/survival.js";
 import { worn } from "../minecraft/inventory.js";
 import { buildObservation } from "../minecraft/observe.js";
@@ -234,7 +234,7 @@ export function startSession(bot, config, planner, memory, controls) {
     if (username === config.ownerUsername && /^!alex(?:\s|$)/i.test(message.trim())) {
       const reply = text => {
         if (closing || !state.ready) return;
-        const line = "[alex] " + text.replace(/[\x00-\x1f\x7f§]/g, " ").slice(0, 170);
+        const line = "[alex] " + cleanChatText(text).slice(0, 170);
         if (whisper || config.privateReplies) bot.whisper(username, line);
         else bot.chat(line);
       };

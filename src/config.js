@@ -51,9 +51,9 @@ export async function loadConfig(customPath) {
     rawConfig = await fs.readFile(configPath, "utf8");
   } catch (error) {
     if (!customPath && error.code === "ENOENT") {
-      throw new Error("Missing local config. Run npm run setup, then edit config/config.local.json.");
+      throw new Error("Missing local config. Run npm run setup, then edit config/config.local.json.", { cause: error });
     }
-    throw new Error(`Could not read config at ${configPath}: ${error.code}`);
+    throw new Error(`Could not read config at ${configPath}: ${error.code}`, { cause: error });
   }
   let parsed;
   try {
