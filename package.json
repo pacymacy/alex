@@ -14,7 +14,8 @@
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "test:scenarios": "node scripts/test-deterministic-scenarios.mjs",
     "test": "npm run test:scenarios && node --test test/*.test.js",
-    "test:integration": "node --test test/integration/*.test.js"
+    "test:integration": "node --test test/integration/*.test.js",
+    "soak": "node scripts/soak.mjs"
   },
   "dependencies": {
     "mineflayer": "^4.34.0",

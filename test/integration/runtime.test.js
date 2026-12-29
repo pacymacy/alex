@@ -67,3 +67,35 @@ test("torch placement verifies non-solid blocks and avoids the bot's feet", asyn
   assert.equal(placed.y, 64);
   assert.ok(placed.x !== 8 || placed.z !== 8);
 });
+
+test("Alex autonomously mines a log, receives its drop and tracks the inventory", async t => {
+  const world = await startWorld(t);
+  const target = { x: 10, y: 64, z: 8 };
+  world.block(target, "oak_log");
+  const digs = [];
+  world.client.on("block_dig", packet => {
+    digs.push(packet);
+    if (packet.status !== 2) return;
+    world.block(packet.location, "air");
+    world.slot(36, "oak_log", 1);
+  });
+  await world.until(() => world.output.includes("mine_block=OK"), 12000);
+  assert.deepEqual(digs.filter(d => d.status === 2).map(d => d.location), [target]);
+  world.command("pause");
+  world.command("inv");
+  await world.until(() => world.messages.some(m => m.includes("oak_log x1")));
+  assert.ok(world.messages.some(m => m.startsWith("/tell Owner") && m.includes("oak_log x1")));
+});
+
+test("Alex crafts from logs, operates its table and opens its own chest", async t => {
+  const world = await startWorld(t);
+  const { scriptedWorld } = await import("../support/protocol-world.js");
+  const fixture = scriptedWorld(world);
+  fixture.give("oak_log", 8);
+  await world.until(() => world.output.includes("inspect_chest=OK"), 30000);
+  assert.ok(fixture.inventory.some(i => i?.name === "wooden_pickaxe"));
+  assert.equal(fixture.stats.placed, 2);
+  assert.ok(fixture.stats.crafts >= 5);
+  assert.ok(fixture.stats.opens >= 3);
+  assert.doesNotMatch(world.output, /UNKNOWN_ERROR|NO_RECIPE|TIMEOUT/);
+});

@@ -68,6 +68,8 @@ async function runAction(bot, action, context, steps) {
   switch (action?.type) {
     case "chat":
       return safeChat(bot, context.state, context.config.chatCooldownMs, action.message);
+    case "survey":
+      return steps.move(new goals.GoalNearXZ(action.x, action.z, action.radius), action.timeoutMs);
     case "move_to": {
       const { x, y, z } = asVec(action);
       return steps.move(new goals.GoalNear(x, y, z, action.radius ?? 1), action.timeoutMs);

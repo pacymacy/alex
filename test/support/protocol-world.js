@@ -1,0 +1,105 @@
+// Scripted packet acknowledgements, not a game server. The real client still
+// has to choose goals, navigate, dig, place, equip and operate each window.
+// The fixture accepts Mineflayer's predicted inventory clicks and supplies drops.
+import minecraftData from "minecraft-data";
+import itemLoader from "prismarine-item";
+import nbt from "prismarine-nbt";
+import { Vec3 } from "vec3";
+
+const version = "1.20.4";
+const data = minecraftData(version);
+const Item = itemLoader(version);
+const key = p => [p.x, p.y, p.z].join(",");
+const face = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
+const types = { crafting_table: [12, 10], chest: [2, 27], furnace: [14, 3] };
+const drop = { stone: "cobblestone", coal_ore: "coal", iron_ore: "raw_iron", diamond_ore: "diamond" };
+
+export function scriptedWorld(world) {
+  const { client } = world;
+  const blocks = new Map();
+  const containers = new Map();
+  const inventory = Array(46).fill(null);
+  let held = 36;
+  let window;
+  let counter = 0;
+  let stateId = 0;
+  const stats = { digs: 0, placed: 0, crafts: 0, opens: 0, smelts: 0, snacks: 0 };
+
+  function setBlock(pos, name) {
+    if (name === "air") blocks.delete(key(pos));
+    else blocks.set(key(pos), name);
+    world.block(pos, name);
+  }
+  function slot(index, name, count) {
+    inventory[index] = count > 0 ? new Item(data.itemsByName[name].id, count) : null;
+    world.slot(index, inventory[index]?.name, count);
+  }
+  function give(name, count = 1) {
+    let index = inventory.findIndex((i, slot) => slot >= 9 && slot < 45 && i?.name === name && i.count + count <= i.stackSize);
+    if (index < 0) index = inventory.findIndex((i, slot) => slot >= 9 && slot < 45 && !i);
+    if (index < 0) return;
+    slot(index, name, (inventory[index]?.count ?? 0) + count);
+  }
+  function open(pos, name) {
+    const [inventoryType, size] = types[name];
+    const slots = containers.get(key(pos)) ?? Array(size).fill(null);
+    containers.set(key(pos), slots);
+    if (name === "furnace" && slots[0]?.name === "raw_iron" && slots[1]?.name === "coal") {
+      stats.smelts += slots[0].count;
+      slots[2] = new Item(data.itemsByName.iron_ingot.id, slots[0].count);
+      slots[0] = slots[1] = null;
+    }
+    const windowId = counter = (counter % 99) + 1;
+    window = { windowId, name, slots };
+    stats.opens++;
+    client.write("open_window", { windowId, inventoryType, windowTitle: nbt.comp({ text: nbt.string(name) }) });
+    client.write("window_items", {
+      windowId, stateId: ++stateId, carriedItem: Item.toNotch(null),
+      items: [...slots, ...inventory.slice(9, 45)].map(item => Item.toNotch(item))
+    });
+  }
+  client.on("held_item_slot", packet => { held = 36 + packet.slotId; });
+  client.on("close_window", () => { window = null; });
+  client.on("window_click", ({ windowId, slot: clicked, changedSlots }) => {
+    const offset = windowId ? window.slots.length : 9;
+    for (const { location, item } of changedSlots) {
+      if (location < 0) continue;
+      if (windowId && location < offset) window.slots[location] = Item.fromNotch(item);
+      else inventory[location - offset + 9] = Item.fromNotch(item);
+    }
+    if (windowId && window.name !== "crafting_table") return;
+    if (clicked === 0) {
+      stats.crafts++;
+      if (windowId) window.slots.fill(null);
+    }
+    if (clicked > 0 && clicked <= (windowId ? 9 : 4)) {
+      client.write("set_slot", { windowId, stateId: ++stateId, slot: 0, item: Item.toNotch(null) });
+    }
+  });
+  client.on("block_dig", ({ location, status }) => {
+    const block = blocks.get(key(location));
+    if (status !== 2 || !block) return;
+    stats.digs++;
+    setBlock(location, "air");
+    give(drop[block] ?? block);
+  });
+  client.on("block_place", ({ location, direction }) => {
+    const block = blocks.get(key(location));
+    if (types[block]) return open(location, block);
+    const item = inventory[held];
+    if (!item || !data.blocksByName[item.name] || !face[direction]) return;
+    const pos = new Vec3(location.x, location.y, location.z).offset(...face[direction]);
+    if (blocks.has(key(pos))) return;
+    setBlock(pos, item.name);
+    slot(held, item.name, item.count - 1);
+    stats.placed++;
+  });
+  client.on("use_item", () => {
+    const item = inventory[held];
+    if (!item || !data.foodsByName[item.name]) return;
+    slot(held, item.name, item.count - 1);
+    world.health(20, 20);
+    stats.snacks++;
+  });
+  return { give, slot, setBlock, blocks, containers, inventory, stats };
+}

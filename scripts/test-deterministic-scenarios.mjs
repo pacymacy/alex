@@ -239,6 +239,7 @@ const scenarios = [
           coal: 48,
           bread: 16,
           iron_ingot: 20,
+          crafting_table: 1,
           iron_pickaxe: 1,
           oak_planks: 12,
           stick: 4

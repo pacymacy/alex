@@ -1,0 +1,108 @@
+import { asVec } from "../minecraft/steps.js";
+import { isAir, solid } from "../minecraft/placement.js";
+import { point } from "./memory.js";
+import { isBlocked, complete } from "./objectives.js";
+import { plan, travel } from "./resources.js";
+
+const MATERIALS = ["cobblestone", "cobbled_deepslate", "blackstone"];
+
+// A 5 x 4 field shelter with a two-high entrance on its south side.
+// Walls first, then the roof from the rim inwards so each block has support.
+export function shelterAt(center) {
+  const pos = asVec(point(center));
+  const blocks = [];
+  for (let y = 0; y <= 2; y++) {
+    for (let z = -2; z <= 1; z++) {
+      for (let x = -2; x <= 2; x++) {
+        const wall = Math.abs(x) === 2 || z === -2 || z === 1;
+        if (y < 2 && (!wall || (x === 0 && z === 1))) continue;
+        blocks.push({ ...point(pos.offset(x, y, z)), name: null });
+      }
+    }
+  }
+  blocks.push({ ...point(pos.offset(-1, 0, -1)), name: "torch" });
+  return { ...point(pos), id: "shelter", label: "Field shelter", status: "planned", confirmed: 0, blocks };
+}
+
+function isClear(bot, center) {
+  for (let z = -2; z <= 2; z++) {
+    for (let x = -2; x <= 2; x++) {
+      const ground = bot.blockAt(center.offset(x, -1, z));
+      if (!solid(ground) || /leaves|ice|cactus|magma|campfire|sand$|gravel/.test(ground.name)) return false;
+      for (let y = 0; y <= 2; y++) {
+        if (!isAir(bot.blockAt(center.offset(x, y, z)))) return false;
+      }
+    }
+  }
+  return true;
+}
+
+export function findSite(bot, home) {
+  const base = asVec(point(home));
+  for (const r of [4, 6, 8, 10]) {
+    for (const [x, z] of [[0, -r], [r, 0], [-r, 0], [0, r], [r, -r], [-r, -r], [r, r], [-r, r]]) {
+      for (const y of [0, 1, -1, 2, -2]) {
+        const center = base.offset(x, y, z);
+        if (isClear(bot, center)) return center;
+      }
+    }
+  }
+  return null;
+}
+
+export function inspectStructure(bot, structure) {
+  let confirmed = 0;
+  let unknown = 0;
+  let occupied = 0;
+  const missing = [];
+  for (const target of structure.blocks) {
+    const block = bot.blockAt(asVec(target));
+    if (!block) unknown++;
+    else if (target.name && block.name === target.name) confirmed++;
+    else if (isAir(block)) missing.push(target);
+    else occupied++;
+  }
+  if (!unknown) {
+    structure.confirmed = confirmed;
+    if (occupied) structure.status = "obstructed";
+    else if (!missing.length) structure.status = "complete";
+    else structure.status = structure.completedAt ? "repair" : "building";
+    if (structure.status === "complete") structure.completedAt ??= Date.now();
+  }
+  return { missing, occupied, unknown };
+}
+
+export function workOnStructure(ctx, structure) {
+  const { bot, area, inv, survey, shop } = ctx;
+  const { missing, occupied, unknown } = inspectStructure(bot, structure);
+  if (unknown) return travel("Inspect " + structure.label, structure, 3);
+  if (!missing.length && !occupied) {
+    complete(area, structure.id, structure.label);
+    return null;
+  }
+  if (occupied) return null; // Never clear someone else's blocks.
+  const next = missing.find(p => !isBlocked(area, p));
+  if (!next) return null;
+  const materials = MATERIALS.concat(Object.keys(inv.items).filter(k => k.endsWith("_planks")));
+  const preferred = materials.sort((a, b) => shop.count(b) - shop.count(a))[0];
+  if (!next.name && shop.count(preferred)) next.name = preferred;
+  if (!next.name || !shop.count(next.name)) {
+    if (next.name === "torch") return shop.make("torch");
+    if (next.name?.endsWith("_planks")) {
+      const kind = next.name.slice(0, -7);
+      const log = kind + (["crimson", "warped"].includes(kind) ? "_stem" : "_log");
+      return shop.count(log) ? shop.craft(next.name, 4) : survey.mine([log]);
+    }
+    const names = next.name === "cobbled_deepslate" ? ["deepslate"] : next.name ? ["stone"] : ["stone", "deepslate"];
+    return shop.retrieve(next.name ? [next.name] : MATERIALS, 32) ?? survey.mine(names) ?? shop.planks(8);
+  }
+  return plan(`${structure.status === "repair" ? "Repair" : "Build"} ${structure.label} ${structure.confirmed}/${structure.blocks.length}`, {
+    type: "place_block", block: next.name, position: point(next)
+  });
+}
+
+export function beaconAt(center, number) {
+  const pos = asVec(point(center));
+  const blocks = [0, 1, 2].map(y => ({ ...point(pos.offset(0, y, 0)), name: y === 2 ? "torch" : null }));
+  return { ...point(pos), id: "beacon_" + number, label: "Trail light " + number, status: "planned", confirmed: 0, blocks };
+}

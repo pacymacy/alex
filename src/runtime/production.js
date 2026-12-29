@@ -1,0 +1,149 @@
+import { isFood } from "../minecraft/survival.js";
+import { SMELTS } from "../minecraft/workshop.js";
+import { isBlocked } from "./objectives.js";
+import { point } from "./memory.js";
+import { WOODS, LOGS, COAL, IRON, STONE, plan, travel, nearestKnown } from "./resources.js";
+
+const COBBLE = ["cobblestone", "cobbled_deepslate", "blackstone"];
+const FUEL = ["coal", "charcoal"];
+const ORES = ["raw_iron", ...IRON];
+const PLANKS = WOODS.map(w => w.plank);
+const RECIPES = {
+  crafting_table: { planks: 4 },
+  stick: { planks: 2 },
+  wooden_pickaxe: { planks: 3, stick: 2 },
+  stone_pickaxe: { cobble: 3, stick: 2 },
+  stone_axe: { cobble: 3, stick: 2 },
+  stone_sword: { cobble: 2, stick: 1 },
+  furnace: { cobble: 8 },
+  chest: { planks: 8 },
+  torch: { fuel: 1, stick: 1 },
+  shield: { planks: 6, iron_ingot: 1 },
+  iron_pickaxe: { stick: 2, iron_ingot: 3 },
+  iron_sword: { stick: 1, iron_ingot: 2 },
+  iron_boots: { iron_ingot: 4 },
+  iron_leggings: { iron_ingot: 7 },
+  iron_chestplate: { iron_ingot: 8 },
+  iron_helmet: { iron_ingot: 5 },
+  diamond_pickaxe: { stick: 2, diamond: 3 }
+};
+const HAND = new Set(["crafting_table", "stick", "torch", "wheat", ...PLANKS]);
+
+export function production(ctx) {
+  const { bot, area, inv, survey, home } = ctx;
+  const counts = inv.items;
+  const count = key => counts[key] ?? 0;
+  const has = (names, qty = 1) => names.some(name => count(name) >= qty);
+  const station = name => nearestKnown(bot, area.stations, s => s.name === name && !isBlocked(area, s));
+  const table = station("crafting_table");
+  const furnace = station("furnace");
+  const chest = nearestKnown(bot, area.chests, c => !isBlocked(area, c));
+  const nearHome = bot.entity.position.distanceTo(home) < 6;
+  const hasPick = Object.keys(counts).some(name => name.endsWith("_pickaxe") && !name.startsWith("golden_"));
+  const stonePick = has(["stone_pickaxe", "iron_pickaxe", "diamond_pickaxe", "netherite_pickaxe"]);
+  const ironPick = has(["iron_pickaxe", "diamond_pickaxe", "netherite_pickaxe"]);
+
+  function retrieve(names, qty = 1) {
+    if (!inv.free) return null;
+    const source = nearestKnown(bot, area.chests, c => !isBlocked(area, c) && names.some(name => c.items[name] > 0));
+    if (!source) return null;
+    const item = names.find(name => source.items[name] > 0);
+    return plan("Fetch stored " + item, {
+      type: "retrieve_items", position: point(source), item, count: Math.min(qty, source.items[item])
+    });
+  }
+
+  function craft(item, amount = 1) {
+    if (!HAND.has(item) && !table && !count("crafting_table")) return make("crafting_table");
+    return plan("Craft " + item, {
+      type: "craft_item", item, count: amount,
+      ...(!HAND.has(item) && table ? { table: point(table) } : {})
+    });
+  }
+
+  function planks(qty) {
+    const stored = retrieve(PLANKS, qty);
+    if (stored) return stored;
+    const best = WOODS.filter(w => count(w.log)).sort((a, b) =>
+      count(b.plank) + count(b.log) * 4 - count(a.plank) - count(a.log) * 4
+    )[0];
+    if (best) return craft(best.plank, Math.min(4 * count(best.log), Math.max(1, qty - count(best.plank))));
+    return retrieve(LOGS, Math.ceil(qty / 4)) ?? survey.mine(LOGS, 32);
+  }
+
+  function make(item) {
+    const stored = retrieve([item]);
+    if (stored) return stored;
+    const recipe = RECIPES[item];
+    if (!recipe) return null;
+    // Mineflayer enumerates one recipe per wood or stone variant. Do not mix
+    // incompatible stacks just because the aggregate count looks sufficient.
+    for (const [ingredient, qty] of Object.entries(recipe)) {
+      switch (ingredient) {
+        case "planks":
+          if (!has(PLANKS, qty)) return planks(qty);
+          break;
+        case "cobble":
+          if (!has(COBBLE, qty)) {
+            return retrieve(COBBLE, qty) ?? (hasPick ? survey.mine(STONE, 18) : make("wooden_pickaxe"));
+          }
+          break;
+        case "fuel":
+          if (!has(FUEL)) return fuel();
+          break;
+        case "iron_ingot":
+          if (count("iron_ingot") < qty) return iron(qty);
+          break;
+        default:
+          if (count(ingredient) < qty) return make(ingredient);
+      }
+    }
+    return craft(item, item === "torch" || item === "stick" ? 4 : 1);
+  }
+
+  function setup(item) {
+    if (!count(item)) return make(item);
+    if (!nearHome) return travel("Return to the workshop", home);
+    return plan("Install " + item, { type: "place_block", block: item });
+  }
+
+  function fuel() {
+    return retrieve(FUEL, 4) ?? (hasPick ? survey.mine(COAL, 24) : make("wooden_pickaxe"));
+  }
+
+  function smelt(item) {
+    if (!furnace) return setup("furnace");
+    const batch = furnace.batch;
+    if (batch && batch.checkAt > Date.now() && !batch.needsFuel) return null;
+    if ((!batch || batch.needsFuel) && !has(FUEL)) return fuel();
+    return plan(batch ? "Check furnace output" : "Smelt " + item, {
+      type: "smelt", position: point(furnace), item: batch ? undefined : item
+    });
+  }
+
+  function iron(qty) {
+    const stored = retrieve(["iron_ingot"], qty);
+    if (stored) return stored;
+    const ore = ORES.find(i => count(i));
+    if (ore && !furnace?.batch && (count(ore) >= Math.min(qty, 8) || !survey.find(IRON))) {
+      const action = smelt(ore);
+      if (action) return action;
+    }
+    if (!stonePick) return make("stone_pickaxe");
+    return retrieve(ORES, 8) ?? survey.mine(IRON);
+  }
+
+  function food() {
+    const stored = retrieve([...new Set(area.chests.flatMap(c => Object.keys(c.items)))].filter(i => isFood(bot, i)), 8);
+    if (stored) return stored;
+    if (count("wheat") >= 3) return craft("bread");
+    if (count("hay_block")) return craft("wheat", 9);
+    const cookable = Object.keys(SMELTS).find(i => count(i) && isFood(bot, SMELTS[i]));
+    if (cookable && furnace && has(FUEL) && !furnace.batch) return smelt(cookable);
+    return survey.mine(["melon", "hay_block"], 20) ??
+      survey.mine(["carrots", "potatoes", "wheat"], 20, b => Number(b.getProperties?.().age) === 7);
+  }
+
+  return { make, setup, craft, fuel, smelt, food, planks, iron, retrieve, count, has,
+    hasPick, stonePick, ironPick, table, furnace, chest, nearHome };
+}

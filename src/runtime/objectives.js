@@ -35,7 +35,8 @@ export function recordResults(area, plan, results) {
       if (result.ok) objective.steps++;
       else objective.failures++;
     }
-    const position = action.position ?? (action.type === "move_to" ? action : null);
+    if (action.type === "place_block" && action.block === "torch") area.lastLightAt = Date.now();
+    const position = action.position ?? (["move_to", "survey"].includes(action.type) ? action : null);
     if (!result.ok && position && ["NO_PATH", "TIMEOUT", "CANNOT_DIG", "BLOCK_NOT_FOUND",
       "NO_DROP", "PLACEMENT_FAILED", "DANGER_ABORT", "TRANSFER_FAILED"].includes(result.reasonCode)) {
       area.blocked = area.blocked.filter(p => p.until > Date.now() && !samePoint(p, position));
