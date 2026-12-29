@@ -99,6 +99,7 @@ async function check(width) {
   await id("elevation").click();
   assert.match(await id("location").textContent(), /2, 63, 1/);
   await id("route-name").selectOption({ label: "Stone quarry" });
+  assert.match(await id("builds").textContent(), /1 step · 0 lights/);
   assert.equal(await id("depth-range").textContent(), "Y 64 → Y 64");
   assert.match(await id("location").textContent(), /1, 64, 2/);
   assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth - globalThis.innerWidth), 0);

@@ -29,6 +29,8 @@ A good first world has accessible trees, stone and a safe food source near spawn
 
 After a successful spawn, a dropped socket or keepalive timeout can trigger three attempts to rejoin, after 3, 6 and 12 seconds. Set `autonomy.reconnectAttempts` from 0 (off) to 5. Five minutes of stable play resets the allowance. A server kick, initial connection failure, rejected login or Ctrl+C stops Alex. During a reconnect, the process keeps the owner’s pause, mode, goal and safety settings, closes the old session and observes the world again. A new process starts with your config and saved world data.
 
+Run `npm run doctor` after switching servers or LAN ports. It checks the selected save, prints the last save time and, if available, the last dimension and number of tracked chests and structures. If an established base shows up as a new world, verify the world ID and bot account before starting.
+
 ## How a decision works
 
 1. Alex observes the current dimension, position, gear, food and known work sites. The safety loop can interrupt an active action if a nearby threat demands it.

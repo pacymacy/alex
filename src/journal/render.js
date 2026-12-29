@@ -7,6 +7,7 @@ const date = ts => ts ? new Date(ts).toLocaleString(undefined, {
   month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
 }) : "Unrecorded";
 const coord = p => [p.x, p.y, p.z].map(Math.floor).join(", ");
+const quantity = (n, unit) => n + " " + unit + (n === 1 ? "" : "s");
 const sum = counts => Object.values(counts).reduce((a, b) => a + b, 0);
 const sorted = counts => Object.entries(counts).sort((a, b) => b[1] - a[1]);
 const empty = text => element("p", text, "meta");
@@ -161,7 +162,7 @@ function renderMap(area, dimension, here) {
   const routes = mineRoutes(area);
   const steps = routes.flatMap(([site]) => site.route);
   byId("survey").textContent = !sectors.length && steps.length
-    ? steps.length + " tunnel steps mapped" : sectors.length + " / 24 sectors mapped";
+    ? quantity(steps.length, "tunnel step") + " mapped" : sectors.length + " / 24 sectors mapped";
   const points = [...places, ...sectors, ...steps];
   if (!points.length) {
     byId("route-profile").hidden = true;
@@ -436,14 +437,14 @@ function render() {
     const { route, lights, status, entrance } = site;
     const info = element("div", undefined, "detail");
     info.append(element("strong", label + " · " + format(status)),
-      empty(route.length + " steps · " + lights.length + " lights · Y " + (route.at(-1) ?? entrance).y));
+      empty(quantity(route.length, "step") + " · " + quantity(lights.length, "light") + " · Y " + (route.at(-1) ?? entrance).y));
     if (site.room) info.append(empty("Workshop space · " + format(site.room.status)));
     if (site.purpose === "diamond") info.append(empty("Target Y " + site.targetY + " · Trips " + (site.trips ?? 0)));
     byId("builds").append(info);
   }
   fill("gear", Object.entries(inv.equipment).map(([slot, item]) =>
     row(format(slot), element("strong", item ? format(item.name) : "Empty"), element("small", item?.uses ?? "—"))));
-  fill("tools", inv.tools.map(item => row(format(item.name), item.uses + " uses")));
+  fill("tools", inv.tools.map(item => row(format(item.name), quantity(item.uses, "use"))));
   const stored = {};
   fill("chests", area.chests.map(chest => {
     const detail = element("div", undefined, "detail");
@@ -482,8 +483,8 @@ function render() {
     row(format(p.crop ?? p.sapling) + (p.dry ? " (dry)" : "") + " · " + coord(p), format(p.status))));
   fill("timeline", area.history.map(entry => {
     const card = element("div", undefined, "detail");
-    const steps = entry.steps + (entry.steps === 1 ? " step" : " steps");
-    const failures = entry.failures + (entry.failures === 1 ? " failure" : " failures");
+    const steps = quantity(entry.steps, "step");
+    const failures = quantity(entry.failures, "failure");
     card.append(element("strong", readable(entry.label) + " · " + format(entry.status)), element("p", entry.why),
       empty(date(entry.endedAt) + " · " + steps + " · " + failures));
     if (entry.lastStep) card.append(empty(readable(entry.lastStep) + " · " + readable(entry.lastResult)));

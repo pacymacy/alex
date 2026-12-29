@@ -31,6 +31,17 @@ test("setup never overwrites user edits and doctor does not print keys", async t
   assert.doesNotMatch(output, /private-test-value/);
   assert.match(output, /Configuration OK/);
   assert.match(output, /openai/);
+  const memory = await openMemory(await loadConfig(local), join(cwd, "data"));
+  memory.area("overworld");
+  memory.data.location = { at: Date.now(), snapshot: { dimension: "overworld", x: 15, y: 64, z: 8 } };
+  await memory.save();
+  const known = run("doctor");
+  assert.match(known, /1 dimension recorded\./);
+  assert.match(known, /Last dimension overworld known chests 0 structures 0/);
+  assert.doesNotMatch(known, /private-test-value/);
+  await writeFile(memory.file, "damaged");
+  assert.throws(() => run("doctor"), error => /Cannot read world memory/.test(error.stderr));
+  assert.equal(await readFile(memory.file, "utf8"), "damaged");
 });
 
 test("invalid addresses, impossible owners and malformed config fail clearly", async t => {

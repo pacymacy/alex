@@ -27,8 +27,15 @@ try {
   }
   await access("data", constants.W_OK);
   try {
-    const snapshot = await readSnapshot(worldPath(config));
-    console.log("Save file OK.", Object.keys(snapshot.data.dimensions).length, "dimensions recorded.");
+    const { data, at } = await readSnapshot(worldPath(config));
+    const count = Object.keys(data.dimensions).length;
+    console.log("Save file OK.", count, count === 1 ? "dimension recorded." : "dimensions recorded.");
+    console.log("Last save", new Date(at).toISOString());
+    const dimension = data.location?.snapshot?.dimension;
+    if (dimension && Object.hasOwn(data.dimensions, dimension)) {
+      const area = data.dimensions[dimension];
+      console.log("Last dimension", dimension, "known chests", area.chests.length, "structures", area.structures.length);
+    }
   } catch (error) {
     if (error.code !== "ENOENT" && !error.message.includes("No saved session")) {
       throw new Error("Cannot read world memory. Repair or move " + worldPath(config) + " before starting.", { cause: error });
