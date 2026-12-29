@@ -40,6 +40,18 @@ The idle checkpoint test advances a minute in one-second increments. It verifies
 
 These fixtures do not model full vanilla server rules, terrain generation, mob AI, combat damage, claim plugins, authentication or real network lag. No successful test guarantees survival on a particular seed. Provider tests use stubbed requests and do not assess the quality of a live model.
 
+### Optional journal browser test
+
+The browser checks use a separate Playwright install. If you have Chromium, set `CHROMIUM_PATH` to its executable and skip the browser installation command.
+
+```sh
+npm install --prefix .local-test --ignore-scripts playwright@1.62.1
+npm exec --prefix .local-test -- playwright install chromium
+npm run test:journal
+```
+
+This tests the four tabs at 1440, 820, 390 and 320 pixels. It checks for overflow, duplicate equipment counts, item filters, history, file imports, dimension changes, pause and refresh. Browser network access is disabled. A stub supplies the second live snapshot. The integration suite tests the real read-only HTTP server.
+
 ### Optional independent pickup test
 
 The following trial uses the open-source Flying Squid 1.12.0 server on loopback. Install it separately to keep the runtime dependency tree unchanged.

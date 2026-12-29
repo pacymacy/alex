@@ -19,6 +19,7 @@
     "test:integration": "node --test test/integration/*.test.js",
     "test:field": "node scripts/test-field.mjs",
     "test:foundation": "node scripts/test-foundation.mjs",
+    "test:journal": "node scripts/journal.mjs --demo && node scripts/test-journal-ui.mjs",
     "test:cave": "node scripts/test-cave.mjs",
     "test:expedition": "node scripts/test-expedition.mjs",
     "test:independent": "node scripts/test-independent.mjs",
