@@ -1,3 +1,5 @@
+import { asVec } from "./steps.js";
+
 // Mineflayer reports a mix of "mob", "hostile" and "animal" across versions.
 // Use explicit names so we don't attack neutral mobs, pets or players.
 const HOSTILES = new Set([
@@ -121,12 +123,25 @@ export function survivalMovements(bot, Movements) {
   return moves;
 }
 
-export function emergency(bot) {
+export function behindGate(bot, area, threats) {
+  const shelter = area?.structures?.find(build => build.id === "shelter" && build.status === "complete");
+  if (!shelter?.gate || !threats.length) return false;
+  const inside = pos => Math.abs(Math.floor(pos.x) - shelter.x) <= 1 &&
+    [shelter.z - 1, shelter.z].includes(Math.floor(pos.z)) &&
+    [shelter.y, shelter.y + 1].includes(Math.floor(pos.y));
+  if (!inside(bot.entity.position) || threats.some(t => inside(t.entity.position) ||
+      ["vex", "warden", "wither", "ender_dragon"].includes(t.name))) return false;
+  const gate = bot.blockAt(asVec(shelter.gate));
+  return gate?.name === shelter.gate.name && gate.getProperties().open === false &&
+    shelter.blocks.every(p => p.name === "torch" || bot.blockAt(asVec(p))?.name === p.name);
+}
+
+export function emergency(bot, area) {
   if (bot.entity?.isInLava || (bot.entity?.isInWater && bot.oxygenLevel <= 10)) {
     return { type: "surface", lava: Boolean(bot.entity.isInLava) };
   }
   const threats = findNearbyHostiles(bot, 14);
-  if (!needsEscape(bot, threats)) return null;
+  if (!needsEscape(bot, threats) || behindGate(bot, area, threats)) return null;
   const radius = threats.some(t => ["skeleton", "stray", "pillager", "warden"].includes(t.name)) ? 16 : 12;
   return { type: "flee_hostiles", maxDistance: 14, fleeDistance: radius, durationMs: 6500 };
 }

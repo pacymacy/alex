@@ -85,7 +85,7 @@ export function startSession(bot, config, planner, memory) {
       config, state, signal, persistWaypoints: memory.save
     });
     state.lastResults = results;
-    recordResults(area, plan, results, source);
+    recordResults(area, plan, results, source, bot.entity.position);
     if (plan.actions[0].type === "survey" && results[0]?.ok && !signal.aborted) {
       recordSurvey(bot, area, plan.actions[0].sector);
     }
@@ -98,7 +98,7 @@ export function startSession(bot, config, planner, memory) {
   }
 
   async function manual(action, success, reply) {
-    if (state.safetyEnabled && emergency(bot)) return reply("waiting for danger to pass");
+    if (state.safetyEnabled && emergency(bot, state.area)) return reply("waiting for danger to pass");
     const previous = current;
     interrupt();
     const id = requestId;
@@ -111,7 +111,7 @@ export function startSession(bot, config, planner, memory) {
 
   function escape() {
     if (!state.safetyEnabled || current?.source === "escape" || Date.now() - lastFlee < 1200) return;
-    const danger = emergency(bot);
+    const danger = emergency(bot, state.area);
     if (!danger) return;
     if (state.busy) {
       interrupt("DANGER_ABORT");
@@ -127,7 +127,7 @@ export function startSession(bot, config, planner, memory) {
   async function tick(force = false) {
     if (!state.ready || closing || state.busy || (state.paused && !force)) return;
     state.tickCount++;
-    if (state.safetyEnabled && emergency(bot)) return escape();
+    if (state.safetyEnabled && emergency(bot, state.area)) return escape();
     await run("tick", async signal => {
       if (state.safetyEnabled && bot.food < 20 && (bot.food <= 15 || bot.health <= 15) && hasEdibleFood(bot)) {
         return act("safety", { summary: "Restoring hunger", actions: [{ type: "eat_food" }] }, signal);

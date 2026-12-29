@@ -1,10 +1,11 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, mkdir, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { startWorld } from "../test/support/server.js";
 import { scriptedWorld } from "../test/support/protocol-world.js";
 
 const minutes = Number(process.argv[2] ?? 10);
 const challenge = process.argv.includes("--challenge");
+const snapshot = process.argv.includes("--snapshot");
 if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 360) throw new Error("Specify up to 360 minutes");
 let cleanup;
 try {
@@ -44,6 +45,8 @@ try {
   let night = false;
   let threats = 0;
   let resumes = 0;
+  let lostGear = 0;
+  let requests = 0;
   let nextEvent = started + 8 * 60000;
   let event = 0;
   async function disturb() {
@@ -76,15 +79,35 @@ try {
         world.client.write("entity_destroy", { entityIds: [101] });
         world.command("pause");
         await delay(1200);
+        if (event === 16) {
+          // Remove just the tools, food and light supply from the pack.
+          // This is a scripted loss, not an actual death or server respawn.
+          for (let i = 9; i < 45; i++) {
+            const name = scene.inventory[i]?.name;
+            if (name?.endsWith("_pickaxe") || ["bread", "torch", "wheat", "hay_block"].includes(name)) {
+              scene.slot(i, name, 0);
+              lostGear++;
+            }
+          }
+        }
         world.command("resume");
         resumes++;
         break;
       case 4:
         scene.give("dirt", 48);
+        if (event === 11) {
+          world.command("stock torch 24");
+          requests++;
+        }
         break;
       case 5:
         for (let x = 6; x <= 9; x++) scene.setBlock({ x, y: 64, z: 19 }, "hay_block");
         for (let x = 2; x <= 9; x++) scene.setBlock({ x, y: 64, z: -5 }, "stone");
+        for (let x = 2; x <= 9; x++) {
+          scene.setBlock({ x, y: 64, z: -6 }, "iron_ore");
+          scene.setBlock({ x, y: 64, z: -7 }, "coal_ore");
+          scene.setBlock({ x, y: 64, z: 20 }, "oak_log");
+        }
         break;
     }
     console.log("[fixture] event", event);
@@ -99,7 +122,9 @@ try {
       gear: data.inventory?.snapshot.equipment, goal: area?.current?.label,
       milestones: Object.keys(area?.milestones ?? {}), chests: area?.chests.length,
       builds: area?.structures.map(s => [s.label, s.confirmed, s.status]),
-      sectors: Object.keys(area?.sectors ?? {}).length, breaks, repairs, threats, resumes, night
+      sectors: Object.keys(area?.sectors ?? {}).length, breaks, repairs, threats, resumes, night,
+      lostGear, requests, stock: area?.stock, stored: area?.chests.map(c => c.items),
+      stats: area?.stats, deaths: data.deaths
     }));
   }
   let nextReport = started + 60000;
@@ -116,9 +141,13 @@ try {
       await disturb();
       nextEvent += 90000;
     }
-    if (missing && scene.blocks.get(missing.key) === missing.name) {
-      repairs++;
-      missing = null;
+    if (missing && scene.blocks.has(missing.key)) {
+      const current = (await load()).dimensions.overworld.structures.find(s => s.id === "shelter");
+      const restored = current?.blocks.find(p => [p.x, p.y, p.z].join(",") === missing.key);
+      if (current?.status === "complete" && scene.blocks.get(missing.key) === restored?.name) {
+        repairs++;
+        missing = null;
+      }
     }
     if (Date.now() >= nextReport) {
       await report();
@@ -129,6 +158,11 @@ try {
   world.child.kill("SIGTERM");
   await world.until(() => world.child.exitCode !== null);
   if (world.child.exitCode !== 0 || !actions) throw new Error("Invalid session");
+  if (snapshot) {
+    await mkdir("data", { recursive: true });
+    await writeFile("data/soak-memory.json", JSON.stringify(await load(), null, 2) + "\n");
+    console.log("Saved offline test memory to data/soak-memory.json");
+  }
 } finally {
   await cleanup?.();
 }

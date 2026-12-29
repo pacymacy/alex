@@ -4,7 +4,7 @@ import { stash, packRecoveryKit } from "./storage.js";
 import { insideShelter, installGate, operateGate } from "./entrance.js";
 import { tendGarden } from "./garden.js";
 import { inventorySnapshot, nextEquipmentUpgrade } from "../minecraft/inventory.js";
-import { findNearbyHostiles, isDark, isNight, needsEscape, routeThreat } from "../minecraft/survival.js";
+import { behindGate, findNearbyHostiles, isDark, isNight, needsEscape, routeThreat } from "../minecraft/survival.js";
 import { nearbyPlacement } from "../minecraft/placement.js";
 import { newDimension, point, dimensionOf } from "./memory.js";
 import { complete, pursue, isBlocked, cooldown } from "./objectives.js";
@@ -44,6 +44,10 @@ function goHome(ctx, reason) {
 function safety(ctx) {
   const { bot, state, area, home, inv, cave, core, underground, shop } = ctx;
   const threats = findNearbyHostiles(bot, 14);
+  if (state.safetyEnabled !== false && behindGate(bot, area, threats)) {
+    return select(ctx, "shelter_night", "Take cover", "Hostiles outside.",
+      plan("Keep the gate closed", { type: "wait", ms: 1000 }));
+  }
   if (state.safetyEnabled !== false && needsEscape(bot, threats)) {
     return select(ctx, "escape", "Escape", "Hostiles nearby.", plan("Get clear", { type: "flee_hostiles" }));
   }
@@ -350,6 +354,11 @@ export function buildAutonomyPlan(bot, state) {
     if (bot.entity.position.distanceTo(s) <= 16) inspectStructure(bot, s);
   }
   const urgent = safety(ctx);
+  if (!urgent && area.stuck?.retryAt > Date.now() && bot.entity.position.distanceTo(area.stuck) <= 2) {
+    const rest = plan("No route from here. Allow time for the terrain to change.", { type: "wait", ms: 1000 });
+    if (area.current) area.current.next = rest.summary;
+    return rest;
+  }
   const next = urgent ?? chooseProject(ctx);
   const threat = state.safetyEnabled !== false && routeThreat(bot, next.actions[0], state);
   if (threat) {

@@ -37,11 +37,27 @@ export function cooldown(area, plan) {
   return area.retries?.find(r => r.key === key && r.retryAfter > Date.now());
 }
 
-export function recordResults(area, plan, results, source = "auto") {
+// A sealed room can make every target in a scan unreachable. Limit the
+// entire burst of path failures when Alex has not moved, even for fresh targets.
+export function trackMovement(area, position, result) {
+  if (!position || result.type === "wait") return;
+  const last = area.stuck;
+  const nearby = last && Math.hypot(position.x - last.x, position.y - last.y, position.z - last.z) <= 2;
+  if (!["NO_PATH", "TIMEOUT"].includes(result.reasonCode)) {
+    if (result.ok || !nearby) delete area.stuck;
+    return;
+  }
+  const attempts = nearby ? last.attempts + 1 : 1;
+  const delay = attempts < 3 ? 0 : Math.min(60000, 5000 * 2 ** (attempts - 3));
+  area.stuck = { ...point(position), attempts, retryAt: Date.now() + delay };
+}
+
+export function recordResults(area, plan, results, source = "auto", botPosition) {
   const objective = area.current?.id === plan.objective ? area.current : null;
   for (const [index, result] of results.entries()) {
     if (result.reasonCode === "CANCELLED") continue;
     const action = plan.actions[index];
+    if (source === "auto") trackMovement(area, botPosition, result);
     const stats = area.stats ??= { since: Date.now(), ok: 0, failed: 0, reasons: {}, actions: {} };
     if (action.type === "wait" && result.ok) {
       // Holding a safe spot overnight should not inflate completed work.

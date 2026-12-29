@@ -263,7 +263,11 @@ test("Alex closes its own gate at dusk, opens it at dawn and walks out of a roof
   world.client.write("update_time", { age: 15000n, time: 15000n });
   await world.until(() => scene.stats.gateToggles === 2);
   assert.ok(world.position.z < 9);
+  world.mob("zombie", world.position.offset(3, 0, 0));
   world.client.write("update_time", { age: 25000n, time: 1000n });
+  await world.until(() => world.output.includes("Keep the gate closed"));
+  assert.equal(scene.stats.gateToggles, 2);
+  world.client.write("entity_destroy", { entityIds: [99] });
   await world.until(() => scene.stats.gateToggles === 3);
   world.command("pause");
   world.command("home");

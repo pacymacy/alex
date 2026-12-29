@@ -320,3 +320,18 @@ test("one-shot supply goals include stored stock and give way to other projects 
   assert.notEqual(sim.step().objective, "stock_spruce_log");
   assert.equal(area.stock.waiting, true);
 });
+
+test("many unreachable targets from the same spot trigger a shared cooldown until Alex moves", async () => {
+  const { trackMovement } = await import("../src/runtime/objectives.js");
+  const sim = simulation();
+  sim.step();
+  const fail = { type: "mine_block", ok: false, reasonCode: "NO_PATH" };
+  const { area } = sim.state;
+  for (let n = 0; n < 3; n++) trackMovement(area, sim.bot.entity.position, fail);
+  sim.put(new Vec3(5, 64, 0), "oak_log");
+  assert.equal(buildAutonomyPlan(sim.bot, sim.state).actions[0].type, "wait");
+  sim.bot.entity.position.x = 4;
+  assert.equal(buildAutonomyPlan(sim.bot, sim.state).actions[0].block, "oak_log");
+  trackMovement(area, sim.bot.entity.position, { type: "mine_block", ok: true, reasonCode: "OK" });
+  assert.equal(area.stuck, undefined);
+});
