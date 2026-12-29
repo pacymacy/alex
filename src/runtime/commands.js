@@ -89,7 +89,12 @@ export async function handleCommand(runtime, text, reply) {
       return page(Object.entries(inv.equipment).map(([slot, item]) => slot + "=" + describe(item))
         .concat(inv.tools.map(describe)));
     case "chests":
-      return page(area.chests.flatMap(chest => [`@${coords(chest)} ${chest.checkedAt ? "last seen" : "unchecked"}`, ...list(chest.items).split(", ")]));
+      return page(area.chests.flatMap(chest => {
+        const label = "@" + coords(chest);
+        if (chest.merged) return [label + " merged, skipped"];
+        if (!chest.checkedAt) return [label + " unchecked"];
+        return [label + " last seen " + (chest.free ?? "?") + " free", ...list(chest.items).split(", ")];
+      }));
     case "find": {
       if (!sub || !/^[a-z0-9_]{1,60}$/.test(sub)) return reply("find <item>. Example: find iron_ingot");
       const entries = [sub + " in pack x" + (inv.items[sub] ?? 0)];

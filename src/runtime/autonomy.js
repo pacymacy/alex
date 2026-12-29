@@ -12,7 +12,7 @@ import { newDimension, point, dimensionOf } from "./memory.js";
 import { complete, pursue, isBlocked, cooldown } from "./objectives.js";
 import { production } from "./production.js";
 import { beaconAt, planShelter, findSite, workOnStructure, inspectStructure } from "./builds.js";
-import { createSurvey, DIAMOND, plan, travel, reconcileStations, tunnelStep } from "./resources.js";
+import { createSurvey, DIAMOND, plan, travel, reconcileRecords, tunnelStep } from "./resources.js";
 
 const PERSONAS = ["default", "cave_dweller"];
 export const listPersonalities = () => [...PERSONAS];
@@ -230,7 +230,7 @@ function chooseProject(ctx) {
     }
   }
   if (shop.chest) done("chest", "Install storage");
-  else if (!area.chests.length && shop.hasPick) {
+  else if (!area.chests.some(chest => !chest.merged) && area.chests.length < 4 && shop.hasPick) {
     const next = shop.setup("chest");
     if (next) return choose("chest", "Install storage", "Bank surplus near home.", next);
   }
@@ -343,7 +343,7 @@ export function buildAutonomyPlan(bot, state) {
   const homeName = cave ? (core || underground ? "home_core" : "surface_entry_main") : "home";
   const home = waypoint(homeName) ?? area.anchor;
   const ctx = { bot, state, area, inv, cave, policy, depth, underground, core, home };
-  reconcileStations(bot, area);
+  reconcileRecords(bot, area);
   updateStock(area, inv);
   ctx.survey = createSurvey(bot, area);
   ctx.shop = production({ ...ctx, home: home ?? bot.entity.position });

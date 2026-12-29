@@ -3,7 +3,7 @@ import { approachDrop, droppedItem } from "./drops.js";
 import { normalizeWaypointName } from "../runtime/waypoints.js";
 import { dimensionOf, samePoint } from "../runtime/memory.js";
 import { findNearbyHostiles, findBestFoodItem } from "./survival.js";
-import { itemCounts, freeSlots, worn } from "./inventory.js";
+import { disposable, itemCounts, freeSlots, worn } from "./inventory.js";
 import { failure, goals, stopControls, withinAction, asVec } from "./steps.js";
 import { mineBlock } from "./mining.js";
 import { placeBlock } from "./placement.js";
@@ -280,20 +280,13 @@ async function waypoint(bot, action, context, steps) {
   }
 }
 
-export const KEEP = {
-  dirt: 16, cobblestone: 128, cobbled_deepslate: 128, deepslate: 64,
-  andesite: 32, diorite: 32, granite: 32, gravel: 16, netherrack: 32,
-  rotten_flesh: 8, spider_eye: 4, string: 32, bone: 32
-};
-
 async function clearOverflow(bot, action, steps) {
   // Only discard whole surplus stacks. Partial drops don't free a slot.
   const counts = itemCounts(bot.inventory.items());
   const before = freeSlots(bot);
   for (const item of bot.inventory.items().sort((a, b) => a.count - b.count)) {
     if (freeSlots(bot) >= (action.minFreeSlots ?? 4)) return;
-    if (!Object.hasOwn(KEEP, item.name) || counts[item.name] - item.count < KEEP[item.name]) continue;
-    if (item.nbt || item.components?.length) continue;
+    if (!disposable(item, counts)) continue;
     await steps.do(() => bot.tossStack(item));
     counts[item.name] -= item.count;
   }

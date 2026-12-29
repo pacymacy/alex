@@ -133,3 +133,72 @@ test("planks can fuel charcoal when exposed coal is unavailable", async () => {
   assert.equal(fuel.count, 2);
   assert.equal(area.stations[0].batch.item, "oak_log");
 });
+
+test("joined chests lose their old ledger and remain off limits until seen as single", async () => {
+  const { reconcileRecords } = await import("../src/runtime/resources.js");
+  const { pos, area, bot } = workstation("chest");
+  const chest = area.chests[0];
+  Object.assign(chest, { items: { coal: 10 }, checkedAt: Date.now(), free: 26, space: { coal: 54 } });
+  let type = "right";
+  let opens = 0;
+  bot.blockAt = () => ({ name: "chest", position: pos, getProperties: () => ({ type }) });
+  bot.openContainer = async () => { opens++; };
+  reconcileRecords(bot, area);
+  assert.equal(chest.merged, true);
+  assert.deepEqual(chest.items, {});
+  assert.equal(chest.free, undefined);
+  assert.equal(chest.space, undefined);
+  await assert.rejects(useChest(bot, { type: "inspect_chest", position: pos }, area, steps), /single chest/);
+  assert.equal(opens, 0);
+  type = "single";
+  reconcileRecords(bot, area);
+  assert.equal(chest.merged, undefined);
+  assert.equal(chest.checkedAt, null);
+});
+
+test("a full single chest takes only the remaining space in compatible stacks", async () => {
+  const { pos, area, items, bot, window } = workstation("chest");
+  const coal = { name: "coal", type: 1, stackSize: 64, count: 60 };
+  const full = Array.from({ length: 25 }, () => ({ name: "stone", count: 64, stackSize: 64 }));
+  const named = { ...coal, count: 1, nbt: { custom: true } };
+  const carried = { ...coal, count: 18 };
+  items.push(carried);
+  window.containerItems = () => [...full, coal, named];
+  window.deposit = async (_, __, n) => { carried.count -= n; coal.count += n; };
+  await useChest(bot, { type: "store_items", position: pos, item: "coal", count: 18 }, area, steps);
+  assert.equal(coal.count, 64);
+  assert.equal(carried.count, 14);
+  assert.equal(area.chests[0].free, 0);
+  assert.deepEqual(area.chests[0].space, {});
+  bot.currentWindow = window;
+  await assert.rejects(useChest(bot, { type: "store_items", position: pos, item: "coal", count: 5 }, area, steps),
+    /No room/);
+  assert.equal(bot.currentWindow, null);
+});
+
+test("storage expands only after usable chests are checked, full and at their stacking limit", async () => {
+  const { stash } = await import("../src/runtime/storage.js");
+  const { area, bot } = workstation("chest");
+  const chest = area.chests[0];
+  const ctx = { area, bot, inv: { free: 3, items: { dirt: 64, oak_planks: 12 } },
+    shop: { nearHome: true, setup: item => ({ item }) } };
+  assert.equal(stash(ctx).actions[0].type, "inspect_chest");
+  Object.assign(chest, { free: 0, checkedAt: Date.now(), space: { dirt: 3 } });
+  assert.equal(stash(ctx).actions[0].count, 3);
+  chest.space = {};
+  assert.equal(stash(ctx).item, "chest");
+  area.blocked.push({ ...chest, until: Date.now() + 5000 });
+  assert.equal(stash(ctx), null);
+  area.blocked.length = 0;
+  area.chests.push(...Array.from({ length: 3 }, (_, i) => ({ ...chest, x: i + 2 })));
+  assert.equal(stash(ctx), null);
+});
+
+test("survey memory forgets confirmed changes and preserves unloaded finds", async () => {
+  const { reconcileRecords } = await import("../src/runtime/resources.js");
+  const area = newDimension();
+  area.resources = [1, 2, 3].map(x => ({ name: "iron_ore", x, y: 58, z: 1 }));
+  const bot = { blockAt: pos => [null, { name: "air" }, { name: "iron_ore" }, null][pos.x] };
+  reconcileRecords(bot, area);
+  assert.deepEqual(area.resources.map(p => p.x), [2, 3]);
+});

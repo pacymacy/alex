@@ -61,7 +61,9 @@ Use `!alex persona list`, `!alex persona stage`, `!alex persona lock` and `!alex
 
 Alex derives `data/worlds/<id>.json` from its username and either `worldId` or the server host and port. Use a distinct ID for each LAN save. Reusing an ID on a different world can send Alex to unrelated coordinates. Run one writing bot per world record.
 
-Each dimension tracks its own structures, stations, single chests, resources, garden, recent death, milestones, retry state and last 30 projects. Inventory and the death counter are shared across dimensions. A chest count can go stale between visits. A missing block in an unloaded chunk does not erase the entry. A known chest that has merged into a double chest is refused. Ownership is inferred from confirmed placement at a coordinate. A replacement of the same block type in exactly the same spot may be indistinguishable.
+Each dimension tracks its own structures, stations, single chests, resources, crops, tree plots, recent death, milestones, retry state and last 30 projects. Inventory and the death counter are shared across dimensions. Alex removes resource markers when the loaded block has changed and keeps markers in unloaded chunks.
+
+Chest counts reflect the last visit. Alex checks for space in existing stacks and can expand to four separate chests under inventory pressure. If another chest joins one of them, Alex clears that entry's contents and avoids the pair until it observes a single chest again. Ownership is inferred from confirmed placement at a coordinate. A replacement of the same block type in exactly the same spot may be indistinguishable.
 
 Updates use a temporary file followed by a rename. Back up the entire `data/worlds` directory before moving machines. A corrupt file is left in place, and startup reports the path. Close Alex, save a copy elsewhere and restore a valid backup or move the file aside to start fresh. The first new record imports a legacy `data/waypoints.json` once if present. Verify old coordinates before running near an existing base.
 

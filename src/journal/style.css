@@ -92,7 +92,7 @@ progress::-moz-progress-bar { background: #38936d }
 .detail p { margin: 4px 0; font-size: 14px }
 table { width: 100%; border-collapse: collapse; font-size: 14px }
 th, td { padding: 10px 5px; text-align: right; border-top: 1px solid var(--rule); font-variant-numeric: tabular-nums }
-td:first-child, th:first-child { text-align: left }
+td:first-child, th:first-child { text-align: left; overflow-wrap: anywhere }
 th { color: var(--soft); font-weight: 500; font-size: 13px }
 td:last-child { font-weight: bold }
 footer { margin: 26px 0 38px }

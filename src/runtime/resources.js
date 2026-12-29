@@ -1,7 +1,7 @@
 import { asVec } from "../minecraft/steps.js";
 import { digRisk } from "../minecraft/mining.js";
 import { isAir, solid } from "../minecraft/placement.js";
-import { point, samePoint } from "./memory.js";
+import { markMerged, point, samePoint } from "./memory.js";
 import { isBlocked } from "./objectives.js";
 import { saplingFor } from "./grove.js";
 
@@ -30,11 +30,18 @@ export function nearestKnown(bot, records, predicate) {
   return records.filter(predicate).sort((a, b) => pos.distanceTo(a) - pos.distanceTo(b))[0];
 }
 
-export function reconcileStations(bot, area) {
-  for (const key of ["stations", "chests"]) {
+export function reconcileRecords(bot, area) {
+  for (const key of ["stations", "chests", "resources"]) {
     area[key] = area[key].filter(record => {
-      const block = bot.blockAt(asVec(record));
-      return !block || block.name === record.name;
+      const block = bot.blockAt(asVec(record), false);
+      if (!block) return true;
+      if (block.name !== record.name) return false;
+      if (key === "chests") {
+        const type = block.getProperties?.().type;
+        if (type === "left" || type === "right") markMerged(record);
+        else if (type === "single") delete record.merged;
+      }
+      return true;
     });
   }
 }
@@ -42,7 +49,7 @@ export function reconcileStations(bot, area) {
 function remember(area, block) {
   if (STONE.includes(block.name)) return;
   if (area.resources.some(p => samePoint(p, block.position))) return;
-  area.resources.unshift({ ...point(block.position), name: block.name });
+  area.resources.unshift({ ...point(block.position), name: block.name, seenAt: Date.now() });
   area.resources.splice(64);
 }
 

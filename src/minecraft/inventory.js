@@ -2,6 +2,16 @@ import { isFood } from "./survival.js";
 
 const ARMOR = { head: "helmet", torso: "chestplate", legs: "leggings", feet: "boots" };
 const TIERS = ["leather", "golden", "chainmail", "iron", "diamond", "netherite"];
+const KEEP = {
+  dirt: 16, cobblestone: 128, cobbled_deepslate: 128, deepslate: 64,
+  andesite: 32, diorite: 32, granite: 32, gravel: 16, netherrack: 32,
+  rotten_flesh: 8, spider_eye: 4, string: 32, bone: 32
+};
+
+export function disposable(item, counts) {
+  return Object.hasOwn(KEEP, item.name) && counts[item.name] - item.count >= KEEP[item.name] &&
+    !item.nbt && !item.components?.length;
+}
 
 export function itemCounts(items) {
   const counts = {};

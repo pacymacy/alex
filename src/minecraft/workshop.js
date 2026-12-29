@@ -1,4 +1,4 @@
-import { samePoint } from "../runtime/memory.js";
+import { markMerged, samePoint } from "../runtime/memory.js";
 import { asVec, failure, goals } from "./steps.js";
 import { freeSlots, itemCounts } from "./inventory.js";
 import { placeBlock } from "./placement.js";
@@ -43,20 +43,29 @@ async function approachStation(bot, area, name, position, steps) {
 }
 
 function updateChest(record, window) {
-  record.items = itemCounts(window.containerItems());
+  const stacks = window.containerItems();
+  record.items = itemCounts(stacks);
   record.checkedAt = Date.now();
-  record.free = window.inventoryStart - window.containerItems().length;
+  record.free = window.inventoryStart - stacks.length;
+  record.space = {};
+  for (const item of stacks) {
+    if (item.nbt || item.components?.length || !(item.count < item.stackSize)) continue;
+    record.space[item.name] = (record.space[item.name] ?? 0) + item.stackSize - item.count;
+  }
 }
 
 export async function useChest(bot, action, area, steps) {
   const block = await approachStation(bot, area, "chest", action.position, steps);
   const record = area.chests.find(chest => samePoint(chest, block.position));
+  if (record.merged || ["left", "right"].includes(block.getProperties?.().type)) {
+    markMerged(record);
+    throw failure("DANGER_ABORT", "Expected a single chest");
+  }
   const chest = await steps.do(() => bot.openContainer(block));
   try {
     // Don't touch adjacent player storage joined to a chest after placement.
     if (chest.inventoryStart !== 27) {
-      record.items = {};
-      record.checkedAt = null;
+      markMerged(record);
       throw failure("DANGER_ABORT", "Expected a single chest");
     }
     updateChest(record, chest);
@@ -65,7 +74,10 @@ export async function useChest(bot, action, area, steps) {
     const source = deposit ? bot.inventory.items() : chest.containerItems();
     const item = source.find(entry => entry.name === action.item);
     if (!item) throw failure("UNKNOWN_ITEM", "No " + action.item + " in source");
-    const count = Math.min(item.count, action.count);
+    const room = deposit && !record.free
+      ? (item.nbt || item.components?.length ? 0 : record.space[item.name] ?? 0) : Infinity;
+    if (!room) throw failure("INVENTORY_FULL", "No room in chest");
+    const count = Math.min(item.count, action.count, room);
     if (!Number.isInteger(count) || count <= 0) throw failure("INVALID_INPUT", "Invalid transfer count");
     const before = record.items[item.name] ?? 0;
     const method = deposit ? "deposit" : "withdraw";

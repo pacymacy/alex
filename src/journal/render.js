@@ -200,12 +200,12 @@ function renderLedger() {
   const search = byId("filter").value.trim().toLowerCase().replaceAll("_", " ");
   const table = element("table");
   const heading = element("tr");
-  for (const text of ["Item", "Pack", "Chests", "Total"]) heading.append(element("th", text));
+  for (const text of ["Item", "Pack", "Worn", "Chests", "Total"]) heading.append(element("th", text));
   table.append(heading);
   const rows = ledger.filter(([item]) => format(item).toLowerCase().includes(search));
-  for (const [item, carried, stored] of rows) {
+  for (const [item, carried, worn, stored] of rows) {
     const tr = element("tr");
-    for (const value of [format(item), carried, stored, carried + stored]) tr.append(element("td", value));
+    for (const value of [format(item), carried, worn, stored, carried + worn + stored]) tr.append(element("td", value));
     table.append(tr);
   }
   fill("ledger", rows.length ? [table] : [], "No matching items.");
@@ -254,7 +254,13 @@ function render() {
   const stored = {};
   fill("chests", area.chests.map(chest => {
     const detail = element("div", undefined, "detail");
-    detail.append(element("strong", "Chest · " + coord(chest)), element("p", "Last checked " + date(chest.checkedAt), "meta"));
+    detail.append(element("strong", "Chest · " + coord(chest)));
+    if (chest.merged) {
+      detail.append(empty("Joined to another chest. Alex leaves this storage alone."));
+      return detail;
+    }
+    const space = chest.free === undefined ? "" : " · " + chest.free + " free slots";
+    detail.append(element("p", "Last checked " + date(chest.checkedAt) + space, "meta"));
     for (const [item, count] of sorted(chest.items)) {
       stored[item] = (stored[item] ?? 0) + count;
       detail.append(row(format(item), count));
@@ -262,8 +268,13 @@ function render() {
     if (!sum(chest.items)) detail.append(empty(chest.checkedAt ? "Empty" : "Unchecked"));
     return detail;
   }), "Alex has no recorded chests here.");
-  ledger = [...new Set([...Object.keys(inv.items), ...Object.keys(stored)])].sort()
-    .map(item => [item, inv.items[item] ?? 0, stored[item] ?? 0]);
+  // The selected hotbar stack is already counted in the pack.
+  const equipped = {};
+  for (const [slot, gear] of Object.entries(inv.equipment)) {
+    if (slot !== "hand" && gear) equipped[gear.name] = (equipped[gear.name] ?? 0) + gear.count;
+  }
+  ledger = [...new Set([...Object.keys(inv.items), ...Object.keys(equipped), ...Object.keys(stored)])].sort()
+    .map(item => [item, inv.items[item] ?? 0, equipped[item] ?? 0, stored[item] ?? 0]);
   renderLedger();
   fill("garden", [...(area.garden ?? []), ...(area.grove ?? [])].map(p =>
     row(format(p.crop ?? p.sapling) + " · " + coord(p), format(p.status))));

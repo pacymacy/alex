@@ -1,3 +1,4 @@
+import { disposable } from "../minecraft/inventory.js";
 import { point } from "./memory.js";
 import { complete, isBlocked } from "./objectives.js";
 import { plan } from "./resources.js";
@@ -11,24 +12,30 @@ const reserve = {
 
 export function stash(ctx) {
   const { shop, inv, area, bot } = ctx;
-  const chest = area.chests.find(c => !isBlocked(area, c) && (c.free !== 0 || !c.checkedAt));
+  const usable = area.chests.filter(c => !c.merged && !isBlocked(area, c));
   const surplus = Object.entries(inv.items).filter(([name, count]) => count > reserve[name])
     .sort(([a, x], [b, y]) => y - reserve[b] - (x - reserve[a]));
-  if (chest && (inv.free <= 4 || shop.nearHome)) {
-    if (!chest.checkedAt || Date.now() - chest.checkedAt > 300000) {
-      return plan("Check stored supplies", { type: "inspect_chest", position: point(chest) });
-    }
-    const entry = surplus.find(([name, count]) => count - reserve[name] >= (inv.free <= 4 ? 1 : 16));
-    if (entry) {
-      const [item, count] = entry;
-      return plan("Store spare " + item, { type: "store_items", position: point(chest), item, count: count - reserve[item] });
+  if (inv.free <= 4 || shop.nearHome) {
+    const stale = usable.find(c => !c.checkedAt || Date.now() - c.checkedAt > 300000);
+    if (stale) return plan("Check stored supplies", { type: "inspect_chest", position: point(stale) });
+    for (const [item, count] of surplus) {
+      const excess = count - reserve[item];
+      if (excess < (inv.free <= 4 ? 1 : 16)) continue;
+      const chest = usable.find(c => c.space?.[item] >= excess) ??
+        usable.find(c => c.free !== 0) ?? usable.find(c => c.space?.[item] > 0);
+      if (!chest) continue;
+      const amount = chest.free === 0 ? Math.min(excess, chest.space[item]) : excess;
+      return plan("Store spare " + item, { type: "store_items", position: point(chest), item, count: amount });
     }
   }
-  if (inv.free > 2 || !surplus.length) return null;
-  if (inv.items.chest && !chest && area.chests.length < 4) return shop.setup("chest");
+  if (inv.free > 4 || !surplus.length) return null;
+  // Only expand after checking all existing chests. A failed route does
+  // not mean that storage is full. Leave space to craft before slots run out.
+  if (area.chests.length < 4 && (usable.length || inv.items.chest) &&
+      area.chests.every(c => c.merged || (usable.includes(c) && c.free === 0)) &&
+      (inv.items.chest || inv.free > 0)) return shop.setup("chest");
   if (area.chests.length) return null;
-  if (bot.inventory.items().some(i => inv.items[i.name] - i.count >= reserve[i.name] && reserve[i.name] <= 16) ||
-      surplus.some(([name, count]) => name === "cobblestone" && count > 192)) {
+  if (inv.free <= 2 && bot.inventory.items().some(i => disposable(i, inv.items))) {
     return plan("Emergency inventory cleanup", { type: "drop_items", minFreeSlots: 4 });
   }
   return null;
@@ -39,7 +46,7 @@ export function stash(ctx) {
 export function packRecoveryKit(ctx, foodTarget, torchTarget) {
   const { shop, area, inv } = ctx;
   if (!shop.ironPick || !shop.chest || inv.free < 2) return null;
-  const chest = area.chests.find(c => !isBlocked(area, c) && c.checkedAt && c.free !== 0);
+  const chest = area.chests.find(c => !c.merged && !isBlocked(area, c) && c.checkedAt && c.free !== 0);
   if (!chest) return null;
   const stored = name => area.chests.reduce((total, c) => total + (c.items[name] ?? 0), 0);
   function put(item, count) {

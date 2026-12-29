@@ -67,17 +67,18 @@ function createBot({
     game: { dimension: "minecraft:overworld" },
     inventory: {
       items() {
-        return Object.entries(inventory).map(([name, count], index) => ({
-          name,
-          type: 1000 + index,
-          count
-        }));
+        return Object.entries(inventory).flatMap(([name, count], index) =>
+          Array.from({ length: Math.ceil(count / 64) }, (_, stack) => ({
+            name,
+            type: 1000 + index,
+            count: Math.min(count - stack * 64, 64)
+          })));
       },
       emptySlotCount() {
         if (Number.isFinite(emptySlots)) {
           return emptySlots;
         }
-        return Math.max(0, 36 - Object.keys(inventory).length);
+        return Math.max(0, 36 - this.items().length);
       }
     },
     registry: {

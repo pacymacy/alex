@@ -39,7 +39,7 @@ export function production(ctx) {
   const station = name => nearestKnown(bot, area.stations, s => s.name === name && !isBlocked(area, s));
   const table = station("crafting_table");
   const furnace = station("furnace");
-  const chest = nearestKnown(bot, area.chests, c => !isBlocked(area, c));
+  const chest = nearestKnown(bot, area.chests, c => !c.merged && !isBlocked(area, c));
   const nearHome = bot.entity.position.distanceTo(home) < 6;
   const hasPick = Object.keys(counts).some(name => name.endsWith("_pickaxe") && !name.startsWith("golden_"));
   const stonePick = has(["stone_pickaxe", "iron_pickaxe", "diamond_pickaxe", "netherite_pickaxe"]);
@@ -47,7 +47,7 @@ export function production(ctx) {
 
   function retrieve(names, qty = 1) {
     if (!inv.free) return null;
-    const source = nearestKnown(bot, area.chests, c => !isBlocked(area, c) && names.some(name => c.items[name] > 0));
+    const source = nearestKnown(bot, area.chests, c => !c.merged && !isBlocked(area, c) && names.some(name => c.items[name] > 0));
     if (!source) return null;
     const item = names.find(name => source.items[name] > 0);
     return plan("Fetch stored " + item, {

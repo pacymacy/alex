@@ -18,6 +18,16 @@ export function samePoint(a, b) {
   return a && b && a.x === b.x && a.y === b.y && a.z === b.z;
 }
 
+// A joined chest may now contain another player's items. Clear our ledger
+// and leave both halves alone until the block itself reports "single".
+export function markMerged(chest) {
+  chest.merged = true;
+  chest.checkedAt = null;
+  chest.items = {};
+  delete chest.free;
+  delete chest.space;
+}
+
 export function newDimension() {
   return {
     stations: [], chests: [], structures: [], garden: [], grove: [], resources: [], blocked: [],
@@ -72,7 +82,8 @@ export function validateMemory(data) {
       throw new Error("Invalid dimension record");
     }
     if (!area.stations.every(s => validPosition(s) && ["crafting_table", "furnace"].includes(s.name)) ||
-        !area.chests.every(s => validPosition(s) && s.name === "chest" && validCounts(s.items)) ||
+        !area.chests.every(s => validPosition(s) && s.name === "chest" && validCounts(s.items) &&
+          (!s.space || validCounts(s.space))) ||
         !area.structures.every(validStructure)) throw new Error("Invalid station, chest or structure");
     if (!area.blocked.every(validPosition) || !area.resources.every(p => validPosition(p) && validName(p.name)) ||
         (area.grove && (!Array.isArray(area.grove) || !area.grove.every(p =>
