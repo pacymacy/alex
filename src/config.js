@@ -2,7 +2,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 const DEFAULT_CONFIG_PATH = "config/config.local.json";
-const EXAMPLE_CONFIG_PATH = "config/config.example.json";
 const DEFAULT_PROVIDER_ORDER = ["openrouter", "gemini", "openai"];
 const PERSONALITY_DEFAULT = "default";
 const PERSONALITY_CAVE_DWELLER = "cave_dweller";
@@ -46,28 +45,22 @@ export async function loadConfig(customPath) {
     ? path.resolve(cwd, customPath)
     : path.resolve(cwd, DEFAULT_CONFIG_PATH);
 
-  let configPath = requestedPath;
+  const configPath = requestedPath;
   let rawConfig;
-
   try {
     rawConfig = await fs.readFile(configPath, "utf8");
   } catch (error) {
-    if (customPath || error.code !== "ENOENT") {
-      throw new Error(`Could not read config at ${configPath}: ${error.message}`);
+    if (!customPath && error.code === "ENOENT") {
+      throw new Error("Missing local config. Run npm run setup, then edit config/config.local.json.");
     }
-
-    configPath = path.resolve(cwd, EXAMPLE_CONFIG_PATH);
-    rawConfig = await fs.readFile(configPath, "utf8");
-    console.warn(
-      `[config] ${DEFAULT_CONFIG_PATH} not found. Using ${EXAMPLE_CONFIG_PATH}.`
-    );
+    throw new Error(`Could not read config at ${configPath}: ${error.code}`);
   }
-
   let parsed;
   try {
     parsed = JSON.parse(rawConfig);
-  } catch (error) {
-    throw new Error(`Config is not valid JSON (${configPath}): ${error.message}`);
+  } catch {
+    // JSON parser diagnostics can include excerpts from sensitive config fields.
+    throw new Error(`Config is not valid JSON (${configPath}).`);
   }
 
   if (!isRecord(parsed)) {
@@ -75,6 +68,9 @@ export async function loadConfig(customPath) {
   }
 
   const mc = isRecord(parsed.minecraft) ? parsed.minecraft : {};
+  if (mc.port !== undefined && (!Number.isInteger(Number(mc.port)) || Number(mc.port) < 1 || Number(mc.port) > 65535)) {
+    throw new Error("minecraft.port must be an integer from 1 to 65535.");
+  }
   const autonomy = isRecord(parsed.autonomy) ? parsed.autonomy : {};
   const personalities = isRecord(parsed.personalities) ? parsed.personalities : {};
   const llm = isRecord(parsed.llm) ? parsed.llm : {};
@@ -89,7 +85,7 @@ export async function loadConfig(customPath) {
       version: asString(mc.version, "").trim()
     },
     privateReplies: asBoolean(parsed.privateReplies, true),
-    ownerUsername: asNonEmptyString(parsed.ownerUsername, "alex"),
+    ownerUsername: asNonEmptyString(parsed.ownerUsername, ""),
     initialGoal: asNonEmptyString(parsed.initialGoal, "Collect wood and stay safe."),
     autonomy: {
       enabled: asBoolean(autonomy.enabled, true),
@@ -104,6 +100,8 @@ export async function loadConfig(customPath) {
     chatCooldownMs: asInteger(parsed.chatCooldownMs, 4000, 500, 60000),
     llm: {
       ...normalizeLlmConfig(llm),
+      enabled: asBoolean(llm.enabled, true),
+      maxRequestsPerHour: asInteger(llm.maxRequestsPerHour, 60, 0, 3600),
       minIntervalMs: asInteger(llm.minIntervalMs, 10000, 1000, 600000),
       includeChat: asBoolean(llm.includeChat, false)
     }
@@ -277,7 +275,7 @@ function normalizeProviderOrder(value) {
   if (Array.isArray(value)) {
     for (const entry of value) {
       const name = asString(entry, "").trim().toLowerCase();
-      if (!name || !PROVIDER_DEFAULTS[name] || seen.has(name)) {
+      if (!name || !Object.hasOwn(PROVIDER_DEFAULTS, name) || seen.has(name)) {
         continue;
       }
       seen.add(name);
@@ -311,4 +309,27 @@ function isLegacySingleProviderConfig(llm) {
     typeof llm.model === "string" ||
     typeof llm.apiKey === "string"
   );
+}
+
+export function validateConfig(config) {
+  if (!/^[a-zA-Z0-9_]{1,16}$/.test(config.ownerUsername)) {
+    throw new Error("Set ownerUsername to your Minecraft Java name (1–16 characters).");
+  }
+  if (config.minecraft.username.toLowerCase() === config.ownerUsername.toLowerCase()) {
+    throw new Error("Use different names for Alex and the owner.");
+  }
+  if (!["offline", "microsoft"].includes(config.minecraft.auth)) {
+    throw new Error("minecraft.auth must be offline or microsoft.");
+  }
+  if (config.minecraft.auth === "offline" && !/^[a-zA-Z0-9_]{1,16}$/.test(config.minecraft.username)) {
+    throw new Error("Invalid offline bot username.");
+  }
+  if (/\s|\//.test(config.minecraft.host)) throw new Error("Use a hostname or IP without a URL scheme.");
+  if (config.llm.enabled) {
+    for (const provider of config.llm.providers) {
+      if (!URL.canParse(provider.baseUrl) || !["http:", "https:"].includes(new URL(provider.baseUrl).protocol)) {
+        throw new Error("Invalid baseUrl for " + provider.name);
+      }
+    }
+  }
 }

@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { inventorySnapshot } from "../minecraft/inventory.js";
 import { loadWaypoints, sanitizeWaypoints } from "./waypoints.js";
 
@@ -29,7 +29,7 @@ function worldPath(config, directory) {
   const { host, port, username } = config.minecraft;
   // A custom id can follow a LAN save across changing ports.
   const key = JSON.stringify([username, config.worldId || [host.toLowerCase(), port]]);
-  return path.join(directory, "worlds", Buffer.from(key).toString("base64url") + ".json");
+  return path.join(directory, "worlds", createHash("sha256").update(key).digest("hex").slice(0, 32) + ".json");
 }
 
 async function atomicWrite(file, json) {

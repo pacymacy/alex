@@ -1,3 +1,4 @@
+import { inventorySnapshot } from "./inventory.js";
 import { findNearbyHostiles, hasEdibleFood } from "./actions.js";
 
 const INTERESTING_BLOCK_NAMES = [
@@ -14,6 +15,8 @@ const INTERESTING_BLOCK_NAMES = [
 export function buildObservation(bot, state) {
   const position = bot.entity?.position;
   const hostiles = findNearbyHostiles(bot, 16);
+  const { items, equipment, free, tools } = inventorySnapshot(bot);
+  const area = state.area;
 
   return {
     timestamp: new Date().toISOString(),
@@ -31,8 +34,17 @@ export function buildObservation(bot, state) {
       onGround: Boolean(bot.entity?.onGround)
     },
     world: summarizeWorld(bot),
-    inventory: summarizeInventory(bot),
-    inventorySlots: summarizeInventorySlots(bot),
+    inventory: items,
+    inventorySlots: { free, used: 36 - free },
+    equipment,
+    tools,
+    previousResults: state.lastResults?.slice(-5),
+    projects: {
+      objective: area?.current,
+      stations: area?.stations.slice(0, 5),
+      chests: area?.chests.slice(0, 3),
+      structures: area?.structures.map(({ label, x, y, z, status, confirmed }) => ({ label, x, y, z, status, confirmed }))
+    },
     hasFoodInInventory: hasEdibleFood(bot),
     nearbyPlayers: summarizeNearbyPlayers(bot, position),
     nearbyMobs: summarizeNearbyMobs(bot, position),
@@ -47,33 +59,6 @@ export function buildObservation(bot, state) {
     personality: summarizePersonality(state.personality),
     recentChat: state.chatLog.slice(-10),
     lastPlanSummary: state.lastPlanSummary
-  };
-}
-
-function summarizeInventory(bot) {
-  return bot.inventory
-    .items()
-    .map((item) => ({
-      name: item.name,
-      count: item.count
-    }))
-    .slice(0, 20);
-}
-
-function summarizeInventorySlots(bot) {
-  const used = bot.inventory.items().length;
-  let free = Math.max(0, 36 - used);
-  if (typeof bot.inventory?.emptySlotCount === "function") {
-    const value = Number(bot.inventory.emptySlotCount());
-    if (Number.isFinite(value)) {
-      free = Math.max(0, Math.floor(value));
-    }
-  }
-
-  return {
-    used,
-    free,
-    total: used + free
   };
 }
 

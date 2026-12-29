@@ -2,7 +2,7 @@
   "name": "alex",
   "version": "0.1.0",
   "private": true,
-  "description": "Minecraft Java bot interface with LLM planning",
+  "description": "Autonomous Minecraft Java companion with persistent projects and optional model planning",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -15,7 +15,9 @@
     "test:scenarios": "node scripts/test-deterministic-scenarios.mjs",
     "test": "npm run test:scenarios && node --test test/*.test.js",
     "test:integration": "node --test test/integration/*.test.js",
-    "soak": "node scripts/soak.mjs"
+    "soak": "node scripts/soak.mjs",
+    "setup": "node scripts/setup.mjs",
+    "doctor": "node scripts/doctor.mjs"
   },
   "dependencies": {
     "mineflayer": "^4.34.0",

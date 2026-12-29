@@ -8,6 +8,7 @@
     "version": ""
   },
   "ownerUsername": "your_minecraft_username",
+  "privateReplies": true,
   "initialGoal": "Collect wood and stay safe.",
   "autonomy": {
     "enabled": true,
@@ -36,6 +37,10 @@
   "maxActionsPerTick": 3,
   "chatCooldownMs": 4000,
   "llm": {
+    "enabled": true,
+    "includeChat": false,
+    "maxRequestsPerHour": 60,
+    "minIntervalMs": 10000,
     "providerOrder": ["openrouter", "gemini", "openai"],
     "openrouter": {
       "baseUrl": "https://openrouter.ai/api/v1",

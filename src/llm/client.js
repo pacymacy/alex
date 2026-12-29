@@ -1,170 +1,99 @@
 import { buildSystemPrompt } from "./prompt.js";
+import { normalizeWaypointName } from "../runtime/waypoints.js";
 
-export function createPlannerClient(config) {
-  const providerCandidates = buildProviderCandidates(config);
-  let preferredProviderIndex = 0;
+const ENV_KEYS = {
+  openrouter: "OPENROUTER_API_KEY", gemini: "GEMINI_API_KEY", openai: "OPENAI_API_KEY"
+};
 
-  if (providerCandidates.length === 0) {
-    console.warn(
-      "[planner] No usable API key found in configured providers. Planner will return wait actions."
-    );
-  } else {
-    const names = providerCandidates.map((provider) => provider.name).join(", ");
-    console.log(`[planner] Provider order: ${names}`);
+function usable(key) {
+  return typeof key === "string" && key.trim() && !/^(?:REPLACE_ME|REPLACE_WITH_|YOUR_)/i.test(key.trim());
+}
+
+export function configuredProviders(config, env = process.env) {
+  if (config.enabled === false) return [];
+  return config.providers.flatMap(provider => {
+    // Don't forward a generic key to every service in a failover chain.
+    const generic = config.providers.length === 1 ? env.LLM_API_KEY : undefined;
+    const apiKey = [provider.apiKey, env[ENV_KEYS[provider.name]], generic].find(usable);
+    return apiKey ? [{ ...provider, apiKey: apiKey.trim() }] : [];
+  });
+}
+
+export function createPlannerClient(config, { env, request = fetch, now = Date.now } = {}) {
+  const providers = configuredProviders(config, env);
+  let preferred = 0;
+  let calls = [];
+  const budget = config.maxRequestsPerHour ?? 60;
+  const cooldown = new Map();
+
+  function remaining() {
+    calls = calls.filter(at => now() - at < 3600000);
+    return Math.max(0, budget - calls.length);
   }
 
   return {
-    available: providerCandidates.length > 0,
+    available: providers.length > 0 && budget > 0,
+    status() {
+      return { provider: providers[preferred]?.name ?? "offline", remaining: remaining(), budget };
+    },
     async plan({ goal, observation, maxActions, signal }) {
-      if (providerCandidates.length === 0) {
-        return {
-          summary: "No API key configured.",
-          say: "",
-          actions: [{ type: "wait", ms: 1000 }]
-        };
-      }
-
       const errors = [];
-      const start = preferredProviderIndex;
-
-      for (let i = 0; i < providerCandidates.length; i += 1) {
-        const index = (start + i) % providerCandidates.length;
-        const provider = providerCandidates[index];
-
+      for (let i = 0; i < providers.length && remaining(); i++) {
+        signal?.throwIfAborted();
+        const index = (preferred + i) % providers.length;
+        const provider = providers[index];
+        if (cooldown.get(index) > now()) continue;
+        calls.push(now());
         try {
-          const result = await requestPlan(provider, config, {
-            goal,
-            observation,
-            maxActions, signal
-          });
-
-          if (preferredProviderIndex !== index) {
-            console.warn(`[planner] Switched provider to "${provider.name}".`);
-          }
-          preferredProviderIndex = index;
+          const result = await requestPlan(provider, config, { goal, observation, maxActions, signal }, request);
+          signal?.throwIfAborted();
+          preferred = index;
+          cooldown.delete(index);
           return result;
         } catch (error) {
           signal?.throwIfAborted();
-          errors.push(`${provider.name}: ${error.message}`);
+          const reason = error.status ? "HTTP " + error.status
+            : error.name === "TimeoutError" ? "timeout" : "request or plan invalid";
+          cooldown.set(index, now() + ([401, 403, 429].includes(error.status) ? 60000 : 15000));
+          errors.push(provider.name + " " + reason);
         }
       }
-
-      throw new Error(`All configured providers failed. ${errors.join(" | ")}`);
+      if (errors.length) throw new Error("Planner unavailable: " + errors.join(", "));
+      return {
+        summary: !providers.length ? "No provider configured." : remaining() ? "Provider cooldown." : "Hourly request budget reached.",
+        say: "", actions: [{ type: "wait", ms: 500 }]
+      };
     }
   };
 }
 
-function buildProviderCandidates(config) {
-  const sources = Array.isArray(config.providers) ? config.providers : [];
-  const candidates = [];
-
-  for (const provider of sources) {
-    const apiKey = resolveApiKey(provider);
-    if (!isUsableApiKey(apiKey)) {
-      continue;
-    }
-    candidates.push({
-      ...provider,
-      apiKey
-    });
-  }
-
-  return candidates;
-}
-
-function resolveApiKey(provider) {
-  return (
-    provider.apiKey ||
-    providerSpecificEnvKey(provider.name) ||
-    process.env.LLM_API_KEY ||
-    ""
-  ).trim();
-}
-
-function providerSpecificEnvKey(name) {
-  switch (name) {
-    case "openrouter":
-      return process.env.OPENROUTER_API_KEY || "";
-    case "gemini":
-      return process.env.GEMINI_API_KEY || "";
-    case "openai":
-      return process.env.OPENAI_API_KEY || "";
-    default:
-      return "";
-  }
-}
-
-function isUsableApiKey(value) {
-  if (typeof value !== "string") {
-    return false;
-  }
-
-  const key = value.trim();
-  if (!key) {
-    return false;
-  }
-
-  return (
-    key !== "REPLACE_ME" &&
-    !key.startsWith("REPLACE_WITH_") &&
-    !key.startsWith("YOUR_")
-  );
-}
-
-async function requestPlan(provider, config, input) {
-  const endpoint = `${provider.baseUrl}/chat/completions`;
-  const payload = {
-    model: provider.model,
-    temperature: config.temperature,
-    max_tokens: config.maxTokens,
-    messages: [
-      {
-        role: "system",
-        content: buildSystemPrompt(input.maxActions)
-      },
-      {
-        role: "user",
-        content: JSON.stringify(
-          {
-            goal: input.goal,
-            observation: input.observation
-          },
-          null,
-          2
-        )
-      }
-    ]
-  };
-
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), config.timeoutMs);
-
-  let response;
-  try {
-    response = await fetch(endpoint, {
-      method: "POST",
-      headers: buildHeaders(provider),
-      body: JSON.stringify(payload),
-      signal: input.signal ? AbortSignal.any([controller.signal, input.signal]) : controller.signal
-    });
-  } catch (error) {
-    if (error?.name === "AbortError") {
-      throw new Error(`timeout after ${config.timeoutMs} ms`);
-    }
-    throw new Error(`request failed: ${error.message}`);
-  } finally {
-    clearTimeout(timeout);
-  }
-
+async function requestPlan(provider, config, input, request) {
+  const timeout = AbortSignal.timeout(config.timeoutMs);
+  const signal = input.signal ? AbortSignal.any([timeout, input.signal]) : timeout;
+  const response = await request(provider.baseUrl + "/chat/completions", {
+    method: "POST",
+    headers: buildHeaders(provider),
+    signal,
+    redirect: "error",
+    body: JSON.stringify({
+      model: provider.model,
+      temperature: config.temperature,
+      max_tokens: config.maxTokens,
+      messages: [
+        { role: "system", content: buildSystemPrompt(input.maxActions) },
+        { role: "user", content: JSON.stringify({ goal: input.goal, observation: input.observation }) }
+      ]
+    })
+  });
   if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`HTTP ${response.status}: ${body.slice(0, 300)}`);
+    await response.body?.cancel();
+    throw Object.assign(new Error("Provider error"), { status: response.status });
   }
-
+  // The fetch signal also covers reading a stalled body.
   const data = await response.json();
+  signal.throwIfAborted();
   const content = parseContent(data?.choices?.[0]?.message?.content);
-  const parsed = parsePlan(content);
-  return sanitizePlan(parsed, input.maxActions);
+  return sanitizePlan(parsePlan(content), input.maxActions);
 }
 
 function buildHeaders(provider) {
@@ -173,7 +102,7 @@ function buildHeaders(provider) {
     authorization: `Bearer ${provider.apiKey}`
   };
 
-  if (provider.baseUrl.includes("openrouter.ai")) {
+  if (provider.name === "openrouter") {
     if (provider.siteUrl) {
       headers["HTTP-Referer"] = provider.siteUrl;
     }
@@ -231,14 +160,14 @@ function sanitizePlan(plan, maxActions) {
   const safePlan = isRecord(plan) ? plan : {};
   const rawActions = Array.isArray(safePlan.actions) ? safePlan.actions : [];
   const actions = rawActions
-    .map((action) => normalizeAction(action))
-    .filter(Boolean)
-    .slice(0, maxActions);
+    .slice(0, maxActions)
+    .map(normalizeAction);
+  if (!actions.length || actions.some(a => !a)) throw new Error("Invalid plan");
 
   return {
     summary: asString(safePlan.summary, "").trim().slice(0, 240),
     say: asString(safePlan.say, "").trim().slice(0, 180),
-    actions: actions.length > 0 ? actions : [{ type: "wait", ms: 800 }]
+    actions
   };
 }
 
@@ -251,7 +180,7 @@ function normalizeAction(action) {
   switch (type) {
     case "chat": {
       const message = asString(action.message, "").trim().slice(0, 180);
-      if (!message) {
+      if (!message || message.startsWith("/")) {
         return null;
       }
       return { type: "chat", message };
@@ -260,7 +189,7 @@ function normalizeAction(action) {
       const x = toFiniteNumber(action.x);
       const y = toFiniteNumber(action.y);
       const z = toFiniteNumber(action.z);
-      if (x === null || y === null || z === null) {
+      if (x === null || y === null || z === null || Math.max(Math.abs(x), Math.abs(z)) > 30000000 || y < -2048 || y > 2048) {
         return null;
       }
       return {
@@ -291,7 +220,7 @@ function normalizeAction(action) {
       };
     case "follow_player": {
       const username = asString(action.username, "").trim();
-      if (!username) {
+      if (!/^[a-zA-Z0-9_]{1,16}$/.test(username)) {
         return null;
       }
       return {
@@ -348,14 +277,7 @@ function normalizeAction(action) {
       if (!name) {
         return null;
       }
-      return { type: "set_waypoint", name };
-    }
-    case "delete_waypoint": {
-      const name = normalizeWaypointName(action.name);
-      if (!name) {
-        return null;
-      }
-      return { type: "delete_waypoint", name };
+      return { type: "set_waypoint", name: ("plan_" + name).slice(0, 24) };
     }
     case "wait":
       return { type: "wait", ms: toInt(action.ms, 1000, 200, 15000) };
@@ -420,8 +342,7 @@ function asString(value, fallback) {
 }
 
 function toFiniteNumber(value) {
-  const num = Number(value);
-  return Number.isFinite(num) ? num : null;
+  return Number.isFinite(value) ? value : null;
 }
 
 function toInt(value, fallback, min, max) {
@@ -434,13 +355,4 @@ function toInt(value, fallback, min, max) {
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
-}
-
-function normalizeWaypointName(value) {
-  const raw = asString(value, "").trim().toLowerCase();
-  if (!raw) {
-    return "";
-  }
-
-  return raw.replace(/[^a-z0-9_-]/g, "").slice(0, 24);
 }
