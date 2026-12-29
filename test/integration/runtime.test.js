@@ -275,3 +275,21 @@ test("Alex closes its own gate at dusk, opens it at dawn and walks out of a roof
   assert.ok(world.position.z >= 11);
   assert.doesNotMatch(world.output, /NO_PATH/);
 });
+
+test("when a hostile corners Alex it raises the equipped shield and drops it promptly on pause", async t => {
+  const world = await startWorld(t);
+  const uses = [];
+  let released = false;
+  world.client.on("use_item", packet => uses.push(packet.hand));
+  world.client.on("block_dig", packet => { if (packet.status === 5) released = true; });
+  world.slot(45, "shield");
+  for (const [x, z] of [[7, 8], [9, 8], [8, 7], [8, 9]]) {
+    for (const y of [64, 65, 66]) world.block({ x, y, z }, "stone");
+  }
+  world.mob("skeleton", world.position.offset(4, 0, 0));
+  await world.until(() => uses.includes(1), 10000);
+  assert.match(world.output, /flee_hostiles=(NO_PATH|TIMEOUT)/);
+  world.command("pause");
+  await world.until(() => released, 1000);
+  await world.until(() => world.messages.some(m => m.includes("[alex] paused")));
+});

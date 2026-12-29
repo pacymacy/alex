@@ -164,6 +164,8 @@ async function runAction(bot, action, context, steps) {
       return surface(bot, action, steps);
     case "flee_hostiles":
       return fleeHostiles(bot, action, steps);
+    case "guard":
+      return guard(bot, steps);
     case "goto_waypoint":
     case "set_waypoint":
     case "delete_waypoint":
@@ -226,6 +228,21 @@ async function fleeHostiles(bot, action, steps) {
     new goals.GoalInvert(new goals.GoalFollow(entity, action.fleeDistance ?? 10))
   ));
   await steps.move(goal, action.durationMs ?? 6000);
+}
+
+async function guard(bot, steps) {
+  const threat = findNearbyHostiles(bot, 16)[0];
+  if (!threat) throw failure("NO_TARGET", "Threat moved away");
+  if (worn(bot, "off-hand")?.name !== "shield") throw failure("NO_TOOL", "No equipped shield");
+  await steps.do(() => bot.lookAt(threat.entity.position.offset(0, 1, 0), true));
+  bot.activateItem(true);
+  try {
+    // Let the shield raise, then reconsider escape. A shield buys time but
+    // cannot guarantee that damage will be blocked.
+    await steps.sleep(1500);
+  } finally {
+    if (!steps.signal.aborted && bot.usingHeldItem) bot.deactivateItem();
+  }
 }
 
 async function waypoint(bot, action, context, steps) {

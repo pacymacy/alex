@@ -6,16 +6,15 @@ import itemLoader from "prismarine-item";
 import nbt from "prismarine-nbt";
 import { Vec3 } from "vec3";
 
-const version = "1.20.4";
-const data = minecraftData(version);
-const Item = itemLoader(version);
 const key = p => [p.x, p.y, p.z].join(",");
 const face = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
 const types = { crafting_table: [12, 10], chest: [2, 27], furnace: [14, 3] };
 const drop = { stone: "cobblestone", coal_ore: "coal", iron_ore: "raw_iron", diamond_ore: "diamond" };
 
 export function scriptedWorld(world) {
-  const { client } = world;
+  const { client, version } = world;
+  const data = minecraftData(version);
+  const Item = itemLoader(version);
   const blocks = new Map();
   const containers = new Map();
   const openGates = new Set();
@@ -66,8 +65,9 @@ export function scriptedWorld(world) {
     const offset = windowId ? window.slots.length : 9;
     for (const { location, item } of changedSlots) {
       if (location < 0) continue;
-      if (windowId && location < offset) window.slots[location] = Item.fromNotch(item);
-      else inventory[location - offset + 9] = Item.fromNotch(item);
+      const changed = item ? Item.fromNotch(item) : null;
+      if (windowId && location < offset) window.slots[location] = changed;
+      else inventory[location - offset + 9] = changed;
     }
     if (windowId && window.name !== "crafting_table") return;
     if (clicked === 0) {
@@ -111,7 +111,8 @@ export function scriptedWorld(world) {
     slot(held, item.name, item.count - 1);
     stats.placed++;
   });
-  client.on("use_item", () => {
+  client.on("use_item", ({ hand }) => {
+    if (hand !== 0) return;
     const item = inventory[held];
     if (!item || !data.foodsByName[item.name]) return;
     slot(held, item.name, item.count - 1);

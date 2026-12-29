@@ -1,6 +1,7 @@
 import pathfinder from "mineflayer-pathfinder";
 import { executeActions, safeChat, hasEdibleFood } from "../minecraft/actions.js";
 import { emergency, survivalMovements } from "../minecraft/survival.js";
+import { worn } from "../minecraft/inventory.js";
 import { buildObservation } from "../minecraft/observe.js";
 import { failure, stopControls } from "../minecraft/steps.js";
 import { buildAutonomyPlan, listPersonalities } from "./autonomy.js";
@@ -125,10 +126,17 @@ export function startSession(bot, config, planner, memory) {
       return;
     }
     lastFlee = Date.now();
-    return run("escape", signal => act("safety", {
-      summary: danger.type === "surface" ? "Get out of liquid" : "Escaping nearby hostiles",
-      actions: [danger]
-    }, signal));
+    return run("escape", async signal => {
+      const results = await act("safety", {
+        summary: danger.type === "surface" ? "Get out of liquid" : "Escaping nearby hostiles",
+        actions: [danger]
+      }, signal);
+      if (danger.type === "flee_hostiles" && ["NO_PATH", "TIMEOUT"].includes(results[0]?.reasonCode) &&
+          worn(bot, "off-hand")?.name === "shield" && emergency(bot, state.area)?.type === "flee_hostiles") {
+        return act("safety", { summary: "Block while cornered", actions: [{ type: "guard" }] }, signal);
+      }
+      return results;
+    });
   }
 
   async function tick(force = false) {

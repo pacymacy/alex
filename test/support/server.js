@@ -13,13 +13,10 @@ import itemLoader from "prismarine-item";
 import nbt from "prismarine-nbt";
 import { Vec3 } from "vec3";
 
-const version = "1.20.4";
-const data = minecraftData(version);
-const Chunk = chunkLoader(version);
-const Item = itemLoader(version);
 const spawnPoint = new Vec3(8.5, 64, 8.5);
 
-function flatChunk() {
+function flatChunk(version, data) {
+  const Chunk = chunkLoader(version);
   const chunk = new Chunk();
   for (let x = 0; x < 16; x++) {
     for (let z = 0; z < 16; z++) {
@@ -29,7 +26,9 @@ function flatChunk() {
   return chunk.dump();
 }
 
-export async function startWorld(t, overrides = {}, { radius = 1, prepare } = {}) {
+export async function startWorld(t, overrides = {}, { radius = 1, prepare, version = "1.20.4" } = {}) {
+  const data = minecraftData(version);
+  const Item = itemLoader(version);
   const cwd = await mkdtemp(join(tmpdir(), "alex-test-"));
   const server = protocol.createServer({
     host: "127.0.0.1", port: 0, "online-mode": false, version
@@ -73,7 +72,7 @@ export async function startWorld(t, overrides = {}, { radius = 1, prepare } = {}
   client.on("chat_message", ({ message }) => messages.push(message));
   client.on("chat_command", ({ command }) => messages.push("/" + command));
   const world = {
-    child, cwd, client, messages,
+    child, cwd, client, messages, version,
     get position() { return pos; },
     get output() { return output; },
     async until(condition, timeout = 6000) {
@@ -89,7 +88,7 @@ export async function startWorld(t, overrides = {}, { radius = 1, prepare } = {}
       client.write("system_chat", { content: nbt.comp({ text: nbt.string(`<${username}> !alex ${text}`) }), isActionBar: false });
     },
     teleport(position = spawnPoint) {
-      client.write("position", { ...position, yaw: 0, pitch: 0, flags: 0, teleportId: 1 });
+      client.write("position", { ...position, dx: 0, dy: 0, dz: 0, yaw: 0, pitch: 0, flags: {}, teleportId: 1 });
     },
     health(health = 20, food = 20) {
       client.write("update_health", { health, food, foodSaturation: 0 });
@@ -99,6 +98,7 @@ export async function startWorld(t, overrides = {}, { radius = 1, prepare } = {}
       world.health(0);
       await command;
       client.write("respawn", {
+        worldState: data.loginPacket.worldState,
         dimension: "minecraft:overworld", worldName: "minecraft:overworld",
         hashedSeed: 0n, gamemode: 0, previousGamemode: 0, isFlat: true,
         isDebug: false, portalCooldown: 0, copyMetadata: true
@@ -123,11 +123,12 @@ export async function startWorld(t, overrides = {}, { radius = 1, prepare } = {}
     }
   };
   client.write("login", { ...data.loginPacket, entityId: client.id, gameMode: 0, isFlat: true });
-  const chunkData = flatChunk();
+  const chunkData = flatChunk(version, data);
+  const heightmaps = data.version[">="]("1.21.5") ? [] : nbt.comp({});
   for (let x = -radius; x <= radius; x++) {
     for (let z = -radius; z <= radius; z++) {
       client.write("map_chunk", {
-        x, z, heightmaps: nbt.comp({}), chunkData, blockEntities: [],
+        x, z, heightmaps, chunkData, blockEntities: [],
         skyLightMask: [], blockLightMask: [], emptySkyLightMask: [], emptyBlockLightMask: [],
         skyLight: [], blockLight: []
       });

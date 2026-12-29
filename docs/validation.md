@@ -10,7 +10,7 @@ Use a clean checkout, Node 22 or newer and `npm ci`. Run commands at the reposit
 | `npm run scan:secrets` | Check tracked text for several common model API key patterns. This is a limited heuristic. |
 | `npm run test:scenarios` | Run the seven original deterministic gameplay scenarios with their updated prerequisites. |
 | `npm test` | Run the scenarios plus Node tests for decisions, storage, memory, setup, survival and provider behavior. |
-| `npm run test:integration` | Join a scripted Minecraft Java 1.20.4 protocol server as a real Mineflayer client and test the optional journal reader. Requires local socket and subprocess permissions. |
+| `npm run test:integration` | Join scripted Minecraft Java 1.20.4, 1.21.4 and 1.21.8 servers as a real Mineflayer client and test the optional journal reader. Requires local socket and subprocess permissions. |
 | `npm run verify` | Run the syntax, secret, scenario, unit and integration checks and build the demo journal. |
 | `npm run soak -- 14 --challenge --snapshot` | Run for 14 real minutes with scripted disturbances and export the final test memory. The first disturbance is at minute eight. |
 | `npm run journal -- --demo` | Generate an offline report from the fast simulation. Open a saved `data/soak-memory.json` with its file picker to examine the protocol run. |
@@ -20,6 +20,8 @@ Use a clean checkout, Node 22 or newer and `npm ci`. Run commands at the reposit
 The fast simulation feeds world changes back into the real planner. It accounts for Minecraft recipe costs using `minecraft-data` and verifies progress from an empty inventory to a workshop, lit shelter, armor, food and diamond pickaxe in a resource-rich world. Separate cases exercise obstacles, depleted equipment, cooldowns, inventory loss and returning to a saved project. Movement, elapsed time and drops are simplified.
 
 The loopback fixture runs the actual CLI in a child process. The client must spawn, observe blocks and mobs, choose targets, pathfind, dig, place, equip, use inventory windows, answer owner commands and save state. The fixture accepts predicted inventory clicks, provides drops, supplies smelting results and sends deliberate changes in time, hunger, mobs or blocks. A dedicated test closes the shelter gate, places a zombie outside, removes it and requires Alex to walk back out.
+
+The full set of client behaviors runs against 1.20.4. The 1.21.4 and 1.21.8 compatibility cases check equipment, spruce plank recipes, crafting, chest installation and an owner query. Other game versions may behave differently.
 
 The duration test prints a JSON report every minute and at shutdown. The process fails on unexpected exit or an unresponsive action loop. Look at `stats.ok`, `stats.failed`, `stats.reasons`, the chest and equipment records, milestones and repair counts. Successful waits are excluded from `stats.ok`. Console action counts include sampled waits. A zero exit code alone says nothing about whether a particular project finished.
 
