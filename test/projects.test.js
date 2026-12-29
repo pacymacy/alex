@@ -126,6 +126,7 @@ test("Alex starts a waterside plot, harvests only ripe crops and replants", () =
   put(new Vec3(6, 63, 0), "water");
   const plant = buildAutonomyPlan(bot, state);
   assert.equal(plant.actions[0].type, "plant");
+  assert.ok(!plant.actions[0].dry);
   const pos = plant.actions[0].position;
   recordResults(state.area, plant, [{ ok: true, reasonCode: "OK" }]);
   assert.equal(state.area.garden.length, 1);
@@ -142,6 +143,42 @@ test("Alex starts a waterside plot, harvests only ripe crops and replants", () =
   assert.equal(state.area.garden[0].harvests, 1);
   put(pos, "air");
   assert.deepEqual(buildAutonomyPlan(bot, state).actions[0].position, pos);
+});
+
+test("a food shortage can start a small dry garden away from protected sites", () => {
+  const sim = simulation({ wooden_pickaxe: 1, wooden_hoe: 1, wheat_seeds: 6 });
+  const { bot, state, put } = sim;
+  sim.step();
+  state.area.quarry = { entrance: { x: -5, y: 64, z: 0 }, route: [], status: "finished" };
+  for (let i = 0; i < 4; i++) {
+    const plan = buildAutonomyPlan(bot, state);
+    const [action] = plan.actions;
+    assert.equal(action.type, "plant");
+    assert.ok(action.dry);
+    assert.notEqual(action.position.x, -5);
+    put(action.position, "wheat");
+    put({ ...action.position, y: 63 }, "farmland");
+    recordResults(state.area, plan, [{ ok: true, reasonCode: "OK" }]);
+  }
+  assert.ok(state.area.garden.every(p => p.dry));
+  assert.notEqual(buildAutonomyPlan(bot, state).actions[0].type, "plant");
+  bot.food = 5;
+  assert.match(buildAutonomyPlan(bot, state).summary, /Conserve hunger/);
+  state.waitingForHarvest -= 121000;
+  assert.equal(buildAutonomyPlan(bot, state).actions[0].type, "survey");
+});
+
+test("dry crops require light and spare food takes priority over planting the last root", () => {
+  const sim = simulation({ wooden_pickaxe: 1, wooden_hoe: 1, carrot: 1 });
+  sim.step();
+  sim.bot.food = 10;
+  assert.notEqual(buildAutonomyPlan(sim.bot, sim.state).actions[0].type, "plant");
+  sim.inventory.wheat_seeds = 1;
+  const original = sim.bot.blockAt;
+  sim.bot.blockAt = p => ({ ...original(p), skyLight: 4 });
+  assert.notEqual(buildAutonomyPlan(sim.bot, sim.state).actions[0].type, "plant");
+  sim.bot.blockAt = p => ({ ...original(p), skyLight: 15 });
+  assert.equal(buildAutonomyPlan(sim.bot, sim.state).actions[0].crop, "wheat");
 });
 
 test("construction batches trips to the quarry and resumes a partially built shelter", () => {

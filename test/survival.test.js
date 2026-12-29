@@ -4,8 +4,29 @@ import { Vec3 } from "vec3";
 import minecraftData from "minecraft-data";
 import { findBestFoodItem, findNearbyHostiles, needsEscape } from "../src/minecraft/survival.js";
 import { executeActions, safeChat } from "../src/minecraft/actions.js";
+import { failure } from "../src/minecraft/steps.js";
+import { newDimension } from "../src/runtime/memory.js";
+import { isBlocked, recordResults } from "../src/runtime/objectives.js";
 
 const registry = minecraftData("1.20.4");
+
+test("safety interruptions keep a gate available, while genuine unsafe actions block the site", async () => {
+  const area = newDimension();
+  const position = { x: 3, y: 64, z: 1 };
+  const plan = { actions: [{ type: "toggle_gate", block: "oak_fence_gate", open: true, position }] };
+  const signal = AbortSignal.abort(failure("DANGER_ABORT", "Immediate threat"));
+  const results = await executeActions({}, plan.actions, { signal });
+  assert.ok(results[0].interrupted);
+  recordResults(area, plan, results);
+  assert.equal(isBlocked(area, position), false);
+  assert.equal(area.stats.safetyStops, 1);
+  assert.equal(area.stats.failed, 0);
+  const invalid = await executeActions({}, plan.actions, { state: { area } });
+  assert.equal(invalid[0].reasonCode, "DANGER_ABORT");
+  recordResults(area, plan, invalid);
+  assert.equal(isBlocked(area, position), true);
+  assert.equal(area.stats.failed, 1);
+});
 
 test("food selection avoids poisoning, teleportation and wasted golden apples", () => {
   const items = ["pufferfish", "poisonous_potato", "suspicious_stew", "chicken", "rotten_flesh", "chorus_fruit"];

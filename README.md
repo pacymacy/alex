@@ -45,7 +45,7 @@ For a separate config file, use `npm start -- config/second.local.json`. The doc
 - **Can live underground.** The Cave Dweller profile marks a surface exit and underground home, opens a three-by-three workshop and digs two lit branches. Switch with `!alex persona set cave_dweller`.
 - **Builds and repairs.** Places a crafting table, chest and furnace. It can fill shallow dips, build a lit 5 × 4 shelter, fit a gate and mark routes with trail lights. It checks the floor and each planned position and leaves unexpected blocks alone.
 - **Sleeps when alone.** Can shear unnamed adult sheep, craft a bed and fit it inside its shelter. It only tries to sleep alone in the Overworld, with a closed gate and no nearby hostiles.
-- **Manages supplies.** Uses recorded single chests it placed, stores surplus, withdraws materials and tries to leave a spare stone pickaxe, eight torches and three bread at base. It can harvest ripe crops, replant and start plots near water.
+- **Manages supplies.** Uses recorded single chests it placed, stores surplus, withdraws materials and tries to leave a spare stone pickaxe, eight torches and three bread at base. It can harvest ripe crops, replant and start a small dry garden if there's no pond.
 - **Tends trees.** Recognizes simple trunks with a canopy, collects nearby apples or saplings and can replant on the original soil away from camp.
 - **Remembers progress.** Saves positions, inventory, equipment, chest snapshots, workstations, gardens, tree plots, individual building blocks, objectives, failures and milestones across restarts.
 - **Recovers from network drops.** After a successful spawn, it can retry a dropped connection three times and preserve a pause. A server kick ends the session.

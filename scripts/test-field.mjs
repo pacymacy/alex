@@ -7,7 +7,8 @@ import { Vec3 } from "vec3";
 import { startWorld } from "../test/support/server.js";
 import { scriptedWorld } from "../test/support/protocol-world.js";
 
-const soilDepth = Number(process.argv[2] ?? 4);
+const dry = process.argv.includes("--dry");
+const soilDepth = Number(process.argv.slice(2).find(arg => arg !== "--dry") ?? 4);
 if (!Number.isInteger(soilDepth) || soilDepth < 1 || soilDepth > 6) throw new Error("Choose 1 to 6 soil layers");
 let cleanup;
 let crops;
@@ -24,7 +25,7 @@ try {
       for (let dz = -1; dz <= 1; dz++) scene.setBlock(new Vec3(x + dx, 68, z + dz), "oak_leaves");
     }
   }
-  scene.setBlock(new Vec3(1, 63, 8), "water");
+  if (!dry) scene.setBlock(new Vec3(1, 63, 8), "water");
   for (let z = 4; z <= 11; z++) scene.setBlock(new Vec3(3, 64, z), "short_grass");
   crops = setInterval(() => {
     for (const [key, block] of scene.blocks) {
@@ -44,13 +45,14 @@ try {
   }, 480000, 500);
   const data = await load();
   const { milestones, stats, quarry } = data.dimensions.overworld;
+  assert.ok(data.dimensions.overworld.garden.some(p => Boolean(p.dry) === dry && p.harvests));
   assert.ok(quarry?.route.length, "Alex did not open a quarry");
   assert.ok(scene.stats.smelts > 0, "No logs converted to charcoal");
   for (const { x, y, z } of quarry.route) {
     assert.ok(["stone", "grass_block", "dirt"].includes(scene.blockAt({ x, y: y - 1, z })), "Broken step");
     assert.equal(scene.blockAt({ x, y: y + 1, z }), "air", "Blocked headroom");
   }
-  console.log(JSON.stringify({ seconds: Math.round((Date.now() - started) / 1000), soilDepth,
+  console.log(JSON.stringify({ seconds: Math.round((Date.now() - started) / 1000), soilDepth, dry,
     items: data.inventory.snapshot.items, milestones: Object.keys(milestones), steps: quarry.route.length, stats }));
 } finally {
   clearInterval(crops);

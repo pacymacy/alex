@@ -1,6 +1,7 @@
 import { CROPS, GRASS, SOIL, mature } from "../minecraft/farming.js";
-import { isAir, nearbyPlacement, solid } from "../minecraft/placement.js";
+import { isAir, nearbyPlacement, placementOrigin, solid } from "../minecraft/placement.js";
 import { asVec } from "../minecraft/steps.js";
+import { isNight } from "../minecraft/survival.js";
 import { point, samePoint } from "./memory.js";
 import { complete, isBlocked } from "./objectives.js";
 import { plan } from "./resources.js";
@@ -22,7 +23,7 @@ function reserved(area, pos) {
 export function clearWorkshopSite(ctx, name) {
   const { bot, area } = ctx;
   if (!bot.entity.position.floored || nearbyPlacement(bot, name, area.structures.flatMap(s => s.blocks))) return null;
-  const origin = bot.entity.position.floored();
+  const origin = placementOrigin(bot);
   for (const pos of nearby(bot, GRASS, 3)) {
     if (pos.equals(origin) || pos.y !== origin.y || reserved(area, pos) || isBlocked(area, pos)) continue;
     if (Math.abs(pos.x - origin.x) > 2 || Math.abs(pos.z - origin.z) > 2) continue;
@@ -63,7 +64,29 @@ function site(ctx) {
   return grassy;
 }
 
-function planting(ctx, pos, crop) {
+// A crop keeps dry farmland from reverting to dirt, though growth is slower.
+// In a food shortage plant a small row close to camp. Never divert water.
+function drySite({ bot, area, home, inv }) {
+  const request = area.stock && !area.stock.completedAt && ["wheat", "bread"].includes(area.stock.item);
+  if ((!request && inv.food >= 3) || area.garden.length >= 4 || isNight(bot) ||
+      !["overworld", "minecraft:overworld"].includes(bot.game.dimension) ||
+      bot.entity.position.distanceTo(home) > 15) return null;
+  const base = asVec(point(home));
+  for (const [x, z] of [[-5, 0], [0, 5], [5, 0], [0, -5]]) {
+    for (const offset of [0, 1, -1, 2]) {
+      for (const y of [0, 1, -1]) {
+        const pos = base.offset(x || offset, y, z || offset);
+        if (reserved(area, pos) || isBlocked(area, pos) || area.garden.some(tile => samePoint(tile, pos))) continue;
+        const tile = bot.blockAt(pos);
+        if (!isAir(tile) || tile.skyLight < 9 || !isAir(bot.blockAt(pos.offset(0, 1, 0)))) continue;
+        if (["grass_block", "dirt"].includes(bot.blockAt(pos.offset(0, -1, 0))?.name)) return point(pos);
+      }
+    }
+  }
+  return null;
+}
+
+function planting(ctx, pos, crop, dry = false) {
   const { bot, shop, inv } = ctx;
   if (!inv.items[CROPS[crop].seed]) return null;
   if (CROPS[crop].seed === CROPS[crop].food && inv.food <= 1 && bot.food < 18) return null;
@@ -72,7 +95,7 @@ function planting(ctx, pos, crop) {
   }
   if (bot.blockAt(asVec(pos).offset(0, -1, 0))?.name !== "farmland" &&
       !Object.keys(inv.items).some(name => name.endsWith("_hoe"))) return shop.make("wooden_hoe");
-  return plan("Plant " + crop, { type: "plant", crop, position: point(pos) });
+  return plan("Plant " + crop, { type: "plant", crop, position: point(pos), ...(dry ? { dry: true } : {}) });
 }
 
 export function tendGarden(ctx) {
@@ -89,7 +112,7 @@ export function tendGarden(ctx) {
     }
     if (isAir(block)) {
       plot.status = "empty";
-      const next = planting(ctx, plot, plot.crop);
+      const next = planting(ctx, plot, plot.crop, plot.dry);
       if (next) return next;
     } else if (block.name === plot.crop) {
       plot.status = "growing";
@@ -109,15 +132,16 @@ export function tendGarden(ctx) {
 
 export function expandGarden(ctx) {
   const { bot, area, shop, inv, cave, underground } = ctx;
-  if ((cave && underground) || !shop.hasPick || inv.free < 2) return null;
+  if ((cave && underground) || (!shop.hasPick && bot.food > 6) || inv.free < 2) return null;
   const emptyWheat = area.garden.some(tile =>
     tile.crop === "wheat" && tile.status === "empty" && !isBlocked(area, tile) && isAir(bot.blockAt(asVec(tile))));
   if (!emptyWheat) {
     if (area.garden.length >= 6) return null;
-    const pos = site(ctx);
+    const watered = site(ctx);
+    const pos = watered ?? drySite(ctx);
     if (!pos) return null;
     for (const crop of ["wheat", "carrots", "potatoes", "beetroots"]) {
-      const next = planting(ctx, pos, crop);
+      const next = planting(ctx, pos, crop, !watered);
       if (next) return next;
     }
   }
@@ -126,6 +150,18 @@ export function expandGarden(ctx) {
   if (area.seedSearch?.retryAt > Date.now()) return null;
   const grass = nearby(bot, GRASS, 12).find(p => !isBlocked(area, p) && !reserved(area, p));
   return grass ? plan("Gather wheat seeds", { type: "gather_seeds", seekSeeds: true, position: point(grass) }) : null;
+}
+
+export function waitForHarvest({ area, bot, inv, state }) {
+  // Conserve hunger for a nearby meal instead of walking another survey
+  // circuit. Resume scouting if no crop ripens within two minutes.
+  const growing = area.garden.filter(plot => plot.status === "growing" &&
+    bot.entity.position.distanceTo(plot) < 14 && !isBlocked(area, plot));
+  const enough = growing.some(p => p.crop !== "wheat") || growing.length + (inv.items.wheat ?? 0) >= 3;
+  if (!enough) return null;
+  state.waitingForHarvest ??= Date.now();
+  return Date.now() - state.waitingForHarvest < 120000
+    ? plan("Conserve hunger while crops grow", { type: "wait", ms: 1000 }) : null;
 }
 
 export function forage(ctx) {

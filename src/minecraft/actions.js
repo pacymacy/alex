@@ -45,7 +45,9 @@ export async function executeActions(bot, actions, context) {
       const reasonCode = classify(error);
       const message = String(error?.message ?? error).slice(0, 200);
       console.warn(`[action:${type}] ${reasonCode} ${message}`);
-      results.push({ type, ok: false, reasonCode, error: message, durationMs: Date.now() - started });
+      const interrupted = reasonCode === "DANGER_ABORT" && context.signal?.aborted;
+      results.push({ type, ok: false, reasonCode, error: message, durationMs: Date.now() - started,
+        ...(interrupted ? { interrupted: true } : {}) });
     }
     const result = results.at(-1);
     context.afterAction?.(action, result);

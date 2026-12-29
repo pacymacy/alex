@@ -4,11 +4,22 @@ import { Vec3 } from "vec3";
 import { simulation } from "./support/simulation.js";
 import { foundation, hasFloor } from "../src/minecraft/foundation.js";
 import { digRisk } from "../src/minecraft/mining.js";
+import { nearbyPlacement } from "../src/minecraft/placement.js";
 import { findSite, planShelter, inspectStructure, workOnStructure } from "../src/runtime/builds.js";
 
 const home = new Vec3(0, 64, 0);
 const center = new Vec3(0, 64, -4);
 const hole = center.offset(-1, -1, 0);
+
+test("a bot standing on farmland places a chest on the neighboring grass", () => {
+  const { bot, put } = simulation();
+  bot.entity.position = new Vec3(0.5, 63.9375, 0.5);
+  put(new Vec3(0, 63, 0), "farmland");
+  put(home, "wheat");
+  const target = nearbyPlacement(bot, "chest");
+  assert.equal(target.y, 64);
+  assert.equal(target.distanceTo(home), 1);
+});
 
 test("shelters prefer a level site, avoid the quarry, and can prepare shallow dips", () => {
   const { bot, state, put } = simulation();

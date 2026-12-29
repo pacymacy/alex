@@ -340,7 +340,7 @@ function render() {
   renderLedger();
   renderChanges();
   fill("garden", [...(area.garden ?? []), ...(area.grove ?? [])].map(p =>
-    row(format(p.crop ?? p.sapling) + " · " + coord(p), format(p.status))));
+    row(format(p.crop ?? p.sapling) + (p.dry ? " (dry)" : "") + " · " + coord(p), format(p.status))));
   fill("timeline", area.history.map(entry => {
     const card = element("div", undefined, "detail");
     card.append(element("strong", readable(entry.label) + " · " + format(entry.status)), element("p", entry.why),
@@ -348,7 +348,8 @@ function render() {
     return card;
   }));
   fill("milestones", Object.values(area.milestones).sort((a, b) => b.at - a.at).map(m => row(readable(m.label), date(m.at))));
-  fill("stats", sorted(stats.actions ?? {}).map(([k, v]) => row(format(k), v)));
+  fill("stats", [row("Interrupted for safety", stats.safetyStops ?? 0),
+    ...sorted(stats.actions ?? {}).map(([k, v]) => row(format(k), v))]);
   fill("failures", sorted(stats.reasons ?? {}).map(([k, v]) => row(format(k.toLowerCase()), v)), "No failures recorded.");
 }
 

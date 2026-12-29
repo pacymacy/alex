@@ -16,6 +16,14 @@ export function solid(block) {
     (!block.shapes || block.shapes.some(shape => shape[4] === 1));
 }
 
+// Walking on farmland or a dirt path puts the bot's feet one sixteenth
+// below the surrounding grass. Its target placement layer is still above it.
+export function placementOrigin(bot) {
+  const feet = bot.entity.position.floored();
+  const ground = bot.blockAt(feet);
+  return ["farmland", "dirt_path", "grass_path"].includes(ground?.name) ? feet.offset(0, 1, 0) : feet;
+}
+
 function available(bot, pos, name) {
   if (!isAir(bot.blockAt(pos))) return false;
   if (name === "chest") {
@@ -26,7 +34,7 @@ function available(bot, pos, name) {
 }
 
 export function nearbyPlacement(bot, name, reserved = []) {
-  const origin = bot.entity.position.floored();
+  const origin = placementOrigin(bot);
   const options = [];
   for (let x = -2; x <= 2; x++) {
     for (let z = -2; z <= 2; z++) {

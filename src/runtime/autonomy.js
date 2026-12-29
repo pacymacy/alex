@@ -6,7 +6,7 @@ import { prospect } from "./prospect.js";
 import { stockAction, updateStock } from "./stock.js";
 import { stash, packRecoveryKit } from "./storage.js";
 import { insideShelter, installGate, operateGate } from "./entrance.js";
-import { expandGarden, tendGarden } from "./garden.js";
+import { expandGarden, tendGarden, waitForHarvest } from "./garden.js";
 import { tendGrove } from "./grove.js";
 import { inventorySnapshot, needsProtection, nextEquipmentUpgrade } from "../minecraft/inventory.js";
 import { behindGate, findNearbyHostiles, isDark, isNight, needsEscape, routeThreat } from "../minecraft/survival.js";
@@ -181,13 +181,15 @@ function chooseProject(ctx) {
     const tree = tendGrove(ctx);
     if (tree) return choose("grove", "Tend trees", "Collect fallen supplies and replace harvested trees.", tree);
   }
+  if (inv.food || bot.food > 6) delete state.waitingForHarvest;
   if (inv.food >= foodTarget) done("food", "Stock food");
   else {
     const food = shop.food(foodTarget - inv.food);
     if (food) return choose("food", "Stock food", "Low food reserve.", food);
-    if (bot.food <= 6 && !inv.food) return choose("forage", "Find food", "Hunger is critical.", surveyNext(ctx));
     const planting = expandGarden(ctx);
     if (planting) return choose("garden", "Grow food", "Start a renewable food supply.", planting);
+    if (bot.food <= 6 && !inv.food) return choose("forage", "Find food", "Hunger is critical.",
+      waitForHarvest(ctx) ?? surveyNext(ctx));
   }
 
   if (shop.furnace?.batch && (Date.now() >= shop.furnace.batch.checkAt || shop.furnace.batch.needsFuel)) {

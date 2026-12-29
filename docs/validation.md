@@ -25,7 +25,7 @@ The fast simulation feeds world changes back into the real planner. It accounts 
 
 The loopback fixture runs the actual CLI in a child process. The client must spawn, observe blocks and mobs, choose targets, pathfind, dig, place, equip, use inventory windows, answer owner commands and save state. The fixture accepts predicted inventory clicks, provides drops, supplies smelting results and sends deliberate changes in time, hunger, mobs or blocks. A dedicated test closes the shelter gate, places a zombie outside, removes it and requires Alex to walk back out.
 
-The field test requires a stone pickaxe, installed chest and furnace, harvested crops, bread and torches. Its first two grass blocks yield seeds and wheat ripens every 90 seconds. It supplies no coal. A separate garden test exercises bone meal with accelerated crop growth.
+The field test requires a stone pickaxe, installed chest and furnace, harvested crops, bread and torches. Its first two grass blocks yield seeds and wheat ripens every 90 seconds. It supplies no coal. Use `npm run test:field -- 4 --dry` to remove the pond and require a harvest on dry soil. A separate garden test exercises bone meal with accelerated crop growth.
 
 The full set of client behaviors runs against 1.20.4. The 1.21.4 and 1.21.8 compatibility cases check equipment, spruce plank recipes, crafting, chest installation and an owner query. Pass `--version=1.21.4` or `--version=1.21.8` to the duration test to try another supported fixture. Snapshots for those versions include the version in the filename. Other game versions may behave differently.
 

@@ -59,6 +59,13 @@ export function recordResults(area, plan, results, source = "auto", botPosition)
     const action = plan.actions[index];
     if (source === "auto") trackMovement(area, botPosition, result);
     const stats = area.stats ??= { since: Date.now(), ok: 0, failed: 0, reasons: {}, actions: {} };
+    // A threat can interrupt an opening gate after it has moved. The
+    // emergency action may need that exact coordinate to shut it again.
+    if (result.interrupted) {
+      stats.safetyStops = (stats.safetyStops ?? 0) + 1;
+      if (objective) objective.lastResult = result.reasonCode;
+      continue;
+    }
     if (action.type === "wait" && result.ok) {
       // Holding a safe spot overnight should not inflate completed work.
       stats.waitMs = (stats.waitMs ?? 0) + (result.durationMs ?? action.ms ?? 0);
@@ -119,6 +126,7 @@ export function recordResults(area, plan, results, source = "auto", botPosition)
       }
       if (plot) {
         plot.status = action.type === "plant" ? "growing" : "empty";
+        if (action.dry) plot.dry = true;
         plot.lastTended = Date.now();
         if (action.type === "harvest") plot.harvests++;
       }

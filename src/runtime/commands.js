@@ -76,7 +76,7 @@ export async function handleCommand(runtime, text, reply) {
     case "stats": {
       const stats = area.stats;
       const model = runtime.planner.status();
-      return reply(`OK=${stats?.ok ?? 0} failed=${stats?.failed ?? 0} deaths=${memory.data.deaths} planner=${model.provider} calls left=${model.remaining}/${model.budget} ${list(stats?.reasons ?? {})}`);
+      return reply(`OK=${stats?.ok ?? 0} failed=${stats?.failed ?? 0} deaths=${memory.data.deaths} safety stops=${stats?.safetyStops ?? 0} planner=${model.provider} calls left=${model.remaining}/${model.budget} ${list(stats?.reasons ?? {})}`);
     }
     case "why":
     case "plan":

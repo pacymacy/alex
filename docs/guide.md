@@ -37,7 +37,7 @@ After a successful spawn, a dropped socket or keepalive timeout can trigger thre
 4. The executor checks results, records failures and stops dependent steps if a prerequisite fails. Unreachable sites cool down. When many targets fail from one spot, Alex slows its retries.
 5. The next decision considers actual inventory and observed blocks again. Unfinished construction uses the saved blueprint. Unexpected occupied cells are marked obstructed.
 
-`!alex why` describes the current project. `!alex stats` shows completed and failed actions. Successful waits are tracked separately. A milestone means Alex met a condition at least once. Equipment and inventory listings describe what it has now.
+`!alex why` describes the current project. `!alex stats` shows completed and failed actions. Successful waits and actions interrupted for safety are tracked separately. A milestone means Alex met a condition at least once. Equipment and inventory listings describe what it has now.
 
 Alex prefers stronger armor and replaces a plain worn piece at 10% durability or lower when it has a healthy spare. It can craft replacements for iron armor and shields. It leaves enchanted gear, elytra and other off-hand items in place. The number beside a tool in `!alex gear` is its remaining durability.
 
@@ -52,6 +52,8 @@ When food is scarce, Alex looks for ripe crops, melons, hay, stored food and ing
 The default policy establishes a surface camp and explores three rings of eight sectors, up to 36 blocks from home. Sectors become eligible for another visit after ten minutes. The planner tries to return toward base beyond 55 blocks. A resource trip can extend beyond a survey ring. Completion of a project does not guarantee every other prerequisite is available.
 
 If stone is buried, Alex can open a starter quarry away from the camp. It cuts a stair through at most eight layers, then follows a two-block-high horizontal seam. The route is capped at 40 steps. Alex saves the current face between trips, protects the floor and adds lights when available. It can burn planks to turn logs into charcoal where coal is hard to find.
+
+Gardens favor sunlit soil beside water. When food is scarce or a wheat or bread order is active, Alex can instead plant up to four dry plots beside camp. Crops on dry farmland grow more slowly. Alex can use bone meal to speed growth. At critical hunger with enough crops growing nearby for a meal, it can pause for up to two minutes before resuming the search. Crop growth and seed drops depend on the server.
 
 If it has stone tools but still needs iron after surveying eight sectors, Alex can start a prospecting mine. It requires a chest, furnace, spare inventory space, daylight, health, food and torches. The staircase turns every eight steps, descends up to 44 levels and never targets below Y 16. Its floor is reserved and the mine route appears in the journal. Obstructions can end an expedition early. Use `!alex builds` to see the entrance, step count and light count.
 
