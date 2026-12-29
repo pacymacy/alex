@@ -1,3 +1,5 @@
+import { findNearbyHostiles, findBestFoodItem } from "./survival.js";
+export { findNearbyHostiles };
 import pathfinderPkg from "mineflayer-pathfinder";
 
 const { goals } = pathfinderPkg;
@@ -28,36 +30,6 @@ export const ACTION_REASON = Object.freeze({
   UNKNOWN_ERROR: "UNKNOWN_ERROR"
 });
 const ACTION_REASON_VALUES = new Set(Object.values(ACTION_REASON));
-const HOSTILE_MOB_NAMES = new Set([
-  "zombie",
-  "husk",
-  "drowned",
-  "skeleton",
-  "stray",
-  "creeper",
-  "spider",
-  "cave_spider",
-  "witch",
-  "slime",
-  "magma_cube",
-  "pillager",
-  "vindicator",
-  "evoker",
-  "ravager",
-  "phantom",
-  "blaze",
-  "ghast",
-  "hoglin",
-  "zoglin",
-  "piglin_brute",
-  "wither_skeleton",
-  "silverfish",
-  "endermite",
-  "guardian",
-  "elder_guardian",
-  "warden"
-]);
-
 export async function executeActions(bot, actions, context) {
   const results = [];
 
@@ -82,6 +54,8 @@ export async function executeActions(bot, actions, context) {
         error: error.message,
         durationMs: Date.now() - startedAt
       });
+      // Later steps may depend on this one (e.g. move then mark a branch).
+      break;
     }
   }
 
@@ -89,8 +63,8 @@ export async function executeActions(bot, actions, context) {
 }
 
 export async function safeChat(bot, state, cooldownMs, rawMessage) {
-  const message = String(rawMessage ?? "").trim();
-  if (!message) {
+  const message = String(rawMessage ?? "").replace(/[\x00-\x1f\x7f§]/g, " ").trim();
+  if (!message || message.startsWith("/")) {
     return;
   }
 
@@ -99,33 +73,12 @@ export async function safeChat(bot, state, cooldownMs, rawMessage) {
     return;
   }
 
-  bot.chat(message.slice(0, 180));
+  bot.chat(message.slice(0, bot.supportFeature?.("lessCharsInChat") ? 100 : 180));
   state.lastChatAt = now;
 }
 
 export function hasEdibleFood(bot) {
   return Boolean(findBestFoodItem(bot));
-}
-
-export function findNearbyHostiles(bot, maxDistance = 12) {
-  const botPosition = bot.entity?.position;
-  if (!botPosition) {
-    return [];
-  }
-
-  return Object.values(bot.entities)
-    .filter((entity) => entity?.type === "mob")
-    .map((entity) => ({
-      entity,
-      distance: botPosition.distanceTo(entity.position),
-      name: entity.name
-    }))
-    .filter(
-      (entry) =>
-        entry.distance <= maxDistance &&
-        HOSTILE_MOB_NAMES.has(String(entry.name ?? "").toLowerCase())
-    )
-    .sort((a, b) => a.distance - b.distance);
 }
 
 async function runAction(bot, action, context) {
@@ -261,9 +214,9 @@ async function mineNearestBlock(bot, action) {
 }
 
 async function attackNearest(bot, maxDistance) {
-  const target = findNearestMob(bot, maxDistance);
+  const target = findNearbyHostiles(bot, maxDistance)[0]?.entity;
   if (!target) {
-    throw actionFailure(ACTION_REASON.NO_TARGET, "No mob in range");
+    throw actionFailure(ACTION_REASON.NO_TARGET, "No hostile in range");
   }
 
   const distance = bot.entity.position.distanceTo(target.position);
@@ -382,31 +335,6 @@ async function eatFood(bot) {
   }
 }
 
-function findBestFoodItem(bot) {
-  const foods = bot.registry?.foodsByName ?? {};
-  const items = bot.inventory.items();
-  let best = null;
-  let bestScore = -1;
-
-  for (const item of items) {
-    const foodMeta = foods[item.name];
-    if (!foodMeta) {
-      continue;
-    }
-
-    const points = Number(foodMeta.foodPoints ?? 0);
-    const saturation = Number(foodMeta.saturation ?? 0);
-    const score = points * 100 + saturation;
-
-    if (score > bestScore) {
-      best = item;
-      bestScore = score;
-    }
-  }
-
-  return best;
-}
-
 async function fleeHostiles(bot, action) {
   const maxDistance = Number(action.maxDistance) || 10;
   const threats = findNearbyHostiles(bot, maxDistance);
@@ -477,7 +405,7 @@ async function gotoWaypoint(bot, action, context) {
   );
 
   const remaining = distanceToPosition(bot.entity?.position, waypoint);
-  if (Number.isFinite(remaining) && remaining > radius + 1.5) {
+  if (!Number.isFinite(remaining) || remaining > radius + 1.5) {
     throw actionFailure(
       ACTION_REASON.NO_PATH,
       `Failed waypoint postcondition: ${name} remains ${round(remaining)} blocks away`
@@ -623,7 +551,7 @@ async function placeBlockFromInventory(bot, blockItemName) {
   await sleep(100);
 
   const placedBlock = bot.blockAt(placeAt);
-  if (!placedBlock || placedBlock.boundingBox === "empty") {
+  if (!placedBlock || placedBlock.name === "air") {
     throw actionFailure(
       ACTION_REASON.PLACEMENT_FAILED,
       `Postcondition failed: ${itemName} did not appear at placement target`
@@ -712,7 +640,7 @@ function findPlacementReferenceBlock(bot) {
         if (base.boundingBox !== "block") {
           continue;
         }
-        if (top.boundingBox !== "empty") {
+        if ((dx === 0 && dz === 0) || !["air", "cave_air"].includes(top.name)) {
           continue;
         }
 
@@ -1051,25 +979,6 @@ function normalizeWaypointName(value) {
   }
 
   return raw.replace(/[^a-z0-9_-]/g, "").slice(0, 24);
-}
-
-function findNearestMob(bot, maxDistance) {
-  let nearest = null;
-  let nearestDistance = Number.POSITIVE_INFINITY;
-
-  for (const entity of Object.values(bot.entities)) {
-    if (entity.type !== "mob") {
-      continue;
-    }
-
-    const dist = bot.entity.position.distanceTo(entity.position);
-    if (dist <= maxDistance && dist < nearestDistance) {
-      nearest = entity;
-      nearestDistance = dist;
-    }
-  }
-
-  return nearest;
 }
 
 function moveToGoal(bot, goal, timeoutMs) {

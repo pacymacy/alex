@@ -92,7 +92,7 @@ function summarizeNearbyPlayers(bot, botPosition) {
 
 function summarizeNearbyMobs(bot, botPosition) {
   return Object.values(bot.entities)
-    .filter((entity) => entity.type === "mob")
+    .filter((entity) => ["mob", "hostile", "animal", "passive", "water_creature"].includes(entity.type))
     .map((entity) => ({
       name: entity.name,
       kind: entity.kind,

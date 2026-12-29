@@ -1,3 +1,4 @@
+import { findNearbyHostiles, isFood, isNight } from "../minecraft/survival.js";
 const PERSONALITY_DEFAULT = "default";
 const PERSONALITY_CAVE_DWELLER = "cave_dweller";
 const PERSONALITY_NAMES = [PERSONALITY_DEFAULT, PERSONALITY_CAVE_DWELLER];
@@ -14,36 +15,6 @@ const LOG_TO_PLANK = [
   { log: "crimson_stem", plank: "crimson_planks" },
   { log: "warped_stem", plank: "warped_planks" }
 ];
-const HOSTILE_MOB_NAMES = new Set([
-  "zombie",
-  "husk",
-  "drowned",
-  "skeleton",
-  "stray",
-  "creeper",
-  "spider",
-  "cave_spider",
-  "witch",
-  "slime",
-  "magma_cube",
-  "pillager",
-  "vindicator",
-  "evoker",
-  "ravager",
-  "phantom",
-  "blaze",
-  "ghast",
-  "hoglin",
-  "zoglin",
-  "piglin_brute",
-  "wither_skeleton",
-  "silverfish",
-  "endermite",
-  "guardian",
-  "elder_guardian",
-  "warden"
-]);
-
 const LOG_BLOCK_PRIORITY = LOG_TO_PLANK.map((entry) => entry.log);
 const PLANK_ITEMS = LOG_TO_PLANK.map((entry) => entry.plank);
 const PICKAXE_ITEMS = [
@@ -874,25 +845,6 @@ function resolveHomeWaypoint(state) {
   return null;
 }
 
-function findNearbyHostiles(bot, maxDistance) {
-  const position = bot.entity?.position;
-  if (!position) {
-    return [];
-  }
-
-  return Object.values(bot.entities)
-    .filter((entity) => entity?.type === "mob")
-    .map((entity) => ({
-      name: String(entity.name ?? "").toLowerCase(),
-      distance: position.distanceTo(entity.position)
-    }))
-    .filter(
-      (entry) =>
-        entry.distance <= maxDistance && HOSTILE_MOB_NAMES.has(entry.name)
-    )
-    .sort((a, b) => a.distance - b.distance);
-}
-
 function isLikelyUnderground(bot, undergroundDepthTarget) {
   const y = Number(bot.entity?.position?.y ?? 100);
   return y <= undergroundDepthTarget;
@@ -901,7 +853,7 @@ function isLikelyUnderground(bot, undergroundDepthTarget) {
 function summarizeWorld(bot) {
   const timeOfDay = Number(bot.time?.timeOfDay ?? 0);
   return {
-    isNight: timeOfDay >= 13000 && timeOfDay <= 23000
+    isNight: isNight(bot), isDay: timeOfDay < 12000
   };
 }
 
@@ -914,11 +866,10 @@ function inventoryCounts(bot) {
 }
 
 function countFoodItems(bot) {
-  const foods = bot.registry?.foodsByName ?? {};
   let total = 0;
 
   for (const item of bot.inventory.items()) {
-    if (foods[item.name]) {
+    if (isFood(bot, item.name)) {
       total += item.count;
     }
   }

@@ -1,0 +1,126 @@
+// Small loopback-only protocol fixture. No account, external server or model required.
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { randomUUID } from "node:crypto";
+import protocol from "minecraft-protocol";
+import minecraftData from "minecraft-data";
+import chunkLoader from "prismarine-chunk";
+import itemLoader from "prismarine-item";
+import nbt from "prismarine-nbt";
+import { Vec3 } from "vec3";
+
+const version = "1.20.4";
+const data = minecraftData(version);
+const Chunk = chunkLoader(version);
+const Item = itemLoader(version);
+const spawnPoint = new Vec3(8.5, 64, 8.5);
+
+function flatChunk() {
+  const chunk = new Chunk();
+  for (let x = 0; x < 16; x++) {
+    for (let z = 0; z < 16; z++) {
+      chunk.setBlockStateId(new Vec3(x, 63, z), data.blocksByName.grass_block.defaultState);
+    }
+  }
+  return chunk.dump();
+}
+
+export async function startWorld(t, overrides = {}) {
+  const cwd = await mkdtemp(join(tmpdir(), "alex-test-"));
+  const server = protocol.createServer({
+    host: "127.0.0.1", port: 0, "online-mode": false, version
+  });
+  let child;
+  let output = "";
+  t.after(async () => {
+    if (child && child.exitCode === null && !child.signalCode) {
+      const exited = once(child, "exit");
+      child.kill("SIGKILL");
+      await exited;
+    }
+    server.close();
+    await rm(cwd, { force: true, recursive: true });
+  });
+  await once(server, "listening");
+  const config = {
+    ownerUsername: "Owner",
+    loopIntervalMs: 1000,
+    ...overrides,
+    minecraft: {
+      host: "127.0.0.1", port: server.socketServer.address().port,
+      version, auth: "offline", username: "AlexTest"
+    }
+  };
+  await writeFile(join(cwd, "test.json"), JSON.stringify(config));
+  const joined = once(server, "playerJoin", { signal: AbortSignal.timeout(10000) });
+  child = spawn(process.execPath, [resolve("src/index.js"), "test.json"], {
+    cwd, env: { ...process.env, OPENAI_API_KEY: "", OPENROUTER_API_KEY: "", GEMINI_API_KEY: "", LLM_API_KEY: "" }
+  });
+  const capture = chunk => { output = (output + chunk).slice(-6000); };
+  child.stdout.on("data", capture);
+  child.stderr.on("data", capture);
+  const [client] = await joined.catch(() => { throw new Error("Join failed\n" + output); });
+  const messages = [];
+  let pos = spawnPoint.clone();
+  const track = packet => { pos = new Vec3(packet.x, packet.y, packet.z); };
+  client.on("position", track);
+  client.on("position_look", track);
+  client.on("chat_message", ({ message }) => messages.push(message));
+  client.on("chat_command", ({ command }) => messages.push("/" + command));
+  const world = {
+    child, cwd, client, messages,
+    get position() { return pos; },
+    get output() { return output; },
+    async until(condition, timeout = 6000) {
+      const end = Date.now() + timeout;
+      while (!condition()) {
+        if (Date.now() >= end || child.exitCode !== null || child.signalCode) {
+          throw new Error(`Expected ${condition}. Last messages ${messages.slice(-5)}\n${output}`);
+        }
+        await delay(25);
+      }
+    },
+    command(text, username = "Owner") {
+      client.write("system_chat", { content: nbt.comp({ text: nbt.string(`<${username}> !alex ${text}`) }), isActionBar: false });
+    },
+    teleport(position = spawnPoint) {
+      client.write("position", { ...position, yaw: 0, pitch: 0, flags: 0, teleportId: 1 });
+    },
+    health(health = 20, food = 20) {
+      client.write("update_health", { health, food, foodSaturation: 0 });
+    },
+    slot(slot, name, count = 1) {
+      const item = name ? new Item(data.itemsByName[name].id, count) : null;
+      client.write("set_slot", { windowId: 0, stateId: 1, slot, item: Item.toNotch(item) });
+    },
+    block(location, name) {
+      client.write("block_change", { location, type: data.blocksByName[name].defaultState });
+    },
+    mob(name, location, entityId = 99) {
+      client.write("spawn_entity", {
+        entityId, objectUUID: randomUUID(), type: data.entitiesByName[name].id,
+        ...location, pitch: 0, yaw: 0, headPitch: 0, objectData: 0,
+        velocityX: 0, velocityY: 0, velocityZ: 0
+      });
+    }
+  };
+  client.write("login", { ...data.loginPacket, entityId: client.id, gameMode: 0, isFlat: true });
+  const chunkData = flatChunk();
+  for (let x = -1; x <= 1; x++) {
+    for (let z = -1; z <= 1; z++) {
+      client.write("map_chunk", {
+        x, z, heightmaps: nbt.comp({}), chunkData, blockEntities: [],
+        skyLightMask: [], blockLightMask: [], emptySkyLightMask: [], emptyBlockLightMask: [],
+        skyLight: [], blockLight: []
+      });
+    }
+  }
+  world.teleport();
+  world.health();
+  await world.until(() => messages.some(s => s.includes("online")));
+  return world;
+}

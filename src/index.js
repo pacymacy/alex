@@ -1,3 +1,4 @@
+import { survivalMovements, isDark, needsEscape, isNight } from "./minecraft/survival.js";
 import mineflayer from "mineflayer";
 import pathfinderPkg from "mineflayer-pathfinder";
 import { loadConfig } from "./config.js";
@@ -48,7 +49,7 @@ const state = {
 let loopHandle = null;
 
 bot.once("spawn", async () => {
-  bot.pathfinder.setMovements(new Movements(bot));
+  bot.pathfinder.setMovements(survivalMovements(bot, Movements));
   console.log(
     `[alex] Spawned as ${bot.username}. Initial goal: "${state.goal}".`
   );
@@ -603,7 +604,7 @@ async function runSafetyBehaviors() {
   const food = Number(bot.food ?? 20);
   const threats = findNearbyHostiles(bot, 10);
 
-  if (threats.length > 0 && health <= 10) {
+  if (needsEscape(bot, threats)) {
     const results = await executeActions(
       bot,
       [
@@ -625,7 +626,7 @@ async function runSafetyBehaviors() {
     }
   }
 
-  if (hasEdibleFood(bot) && (food <= 14 || health <= 8)) {
+  if (food < 20 && hasEdibleFood(bot) && (food <= 14 || health <= 15)) {
     const results = await executeActions(
       bot,
       [{ type: "eat_food" }],
@@ -651,12 +652,12 @@ async function runSafetyBehaviors() {
     }
   }
 
-  if (isNightTime(bot) && isLikelySurface(bot)) {
+  if (isNight(bot) && isLikelySurface(bot)) {
     const shelterName = resolveShelterWaypointName(state);
     if (shelterName) {
       const shelter = state.waypoints[shelterName];
       const shelterDistance = distanceToWaypoint(bot, shelter);
-      if (shelterDistance === null || shelterDistance > 8) {
+      if (shelterDistance !== null && shelterDistance > 8) {
         const shelterMove = await executeActions(
           bot,
           [{ type: "goto_waypoint", name: shelterName, radius: 4, timeoutMs: 32000 }],
@@ -669,7 +670,7 @@ async function runSafetyBehaviors() {
       }
     }
 
-    if (countInventoryItem(bot, "torch") > 0) {
+    if (countInventoryItem(bot, "torch") > 0 && isDark(bot)) {
       const torch = await executeActions(
         bot,
         [{ type: "place_block", block: "torch" }],
@@ -778,11 +779,6 @@ function estimateFreeInventorySlots(currentBot) {
 
   const used = currentBot.inventory.items().length;
   return Math.max(0, 36 - used);
-}
-
-function isNightTime(currentBot) {
-  const timeOfDay = Number(currentBot.time?.timeOfDay ?? 0);
-  return timeOfDay >= 13000 && timeOfDay <= 23000;
 }
 
 function isLikelySurface(currentBot) {
