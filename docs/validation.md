@@ -29,6 +29,17 @@ The challenge removes a shelter block, switches to night, introduces a zombie, p
 
 These fixtures do not model full vanilla server rules, terrain generation, mob AI, combat damage, claim plugins, authentication or real network lag. No successful test guarantees survival on a particular seed. Provider tests use stubbed requests and do not assess the quality of a live model.
 
+### Optional independent pickup test
+
+The following trial uses the open-source Flying Squid 1.12.0 server on loopback. Install it separately to keep the runtime dependency tree unchanged.
+
+```sh
+npm install --prefix .local-test --ignore-scripts --no-audit flying-squid@1.12.0
+npm run test:independent
+```
+
+This creates a temporary survival world with several oak trunks and an empty inventory. Alex receives a four-log supply target. Flying Squid controls block breaking, drop entities, movement updates and collection. The test compares the server inventory to the saved journal and checks that Alex recorded the request as complete. The test ends before crafting. Flying Squid is not vanilla Minecraft and can print sound-packet or deprecation warnings on this version.
+
 ## Where to change behavior
 
 | Module | Responsibility |

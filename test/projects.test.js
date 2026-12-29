@@ -335,3 +335,22 @@ test("many unreachable targets from the same spot trigger a shared cooldown unti
   trackMovement(area, sim.bot.entity.position, { type: "mine_block", ok: true, reasonCode: "OK" });
   assert.equal(area.stuck, undefined);
 });
+
+test("mixed wood starts satisfy the actual recipe costs without assuming interchangeable partial stacks", () => {
+  const layouts = [
+    ["oak", "spruce", "birch"],
+    ["mangrove", "cherry", "dark_oak", "birch", "jungle", "acacia", "spruce", "oak"]
+  ];
+  for (const species of layouts) {
+    const sim = simulation();
+    sim.seed();
+    for (let x = -10; x < 10; x++) {
+      sim.put(new Vec3(x, 64, -8), species[(x + 10) % species.length] + "_log");
+    }
+    for (let i = 0; i < 300 && !sim.state.area.milestones.diamond; i++) sim.step();
+    assert.equal(sim.inventory.diamond_pickaxe, 1);
+    assert.ok(sim.state.area.milestones.shelter);
+    assert.ok(sim.state.area.milestones.gate);
+    assert.ok(sim.state.area.milestones.iron_chestplate);
+  }
+});
