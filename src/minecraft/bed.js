@@ -4,6 +4,7 @@ import { findNearbyHostiles, isNight } from "./survival.js";
 import { itemCounts } from "./inventory.js";
 import { approachDrop, findDrop, visibleDrops } from "./drops.js";
 import { point, samePoint } from "../runtime/memory.js";
+import { hasFloor } from "./foundation.js";
 
 export const COLORS = ["white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
   "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black"];
@@ -94,7 +95,7 @@ export function safeBed(bot, shelter) {
   if (pos.y !== shelter.y || Math.abs(pos.x - shelter.x) > 1 || ![shelter.z - 1, shelter.z].includes(pos.z)) return false;
   const gate = bot.blockAt(asVec(shelter.gate));
   if (gate?.name !== shelter.gate.name || gate.getProperties().open !== false) return false;
-  return !bot.blockAt(asVec(bed.head)).getProperties().occupied &&
+  return !bot.blockAt(asVec(bed.head)).getProperties().occupied && hasFloor(bot, shelter) &&
     shelter.blocks.every(p => bot.blockAt(asVec(p))?.name === p.name);
 }
 

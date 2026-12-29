@@ -81,6 +81,8 @@ Alex derives `data/worlds/<id>.json` from its username and either `worldId` or t
 
 Each dimension tracks its own structures, stations, single chests, resources, crops, tree plots, recent death, milestones, retry state and last 30 projects. Inventory and the death counter are shared across dimensions. Alex removes resource markers when the loaded block has changed and keeps markers in unloaded chunks.
 
+The shelter starts with 47 planned positions for walls, roof and lighting. A site can also have up to eight one-block dips above firm ground. Alex fills these first, starts the roof from a low side wall and checks the floor again when inspecting the shelter. New shallow holes become repairs. Liquids, deeper drops and unstable support disqualify the floor. The gate and optional bed are recorded separately.
+
 Use `!alex log` for recent changes, `!alex log iron` to filter by item and `!alex log iron 2` for the next page. In the journal, select any item under **Supplies** to jump to its history. **Activity** can filter by item, action or equipment slot. The 80 most recent entries per dimension show net changes to the pack and worn gear. Equipping a shield moves it to the off-hand without counting it as a loss. Repeated actions with identical changes are grouped if they occur less than two minutes apart.
 
 An entry records what changed while Alex was doing that action. Nearby pickups or gifts can coincide with an action. External changes between actions appear as inventory updates. Counts on chest transfers are from the pack's perspective, so a deposit shows a negative amount. Opening the chest updates its separate contents record.

@@ -282,7 +282,7 @@ function chooseProject(ctx) {
   const builds = area.structures;
   if (!cave && shop.chest && shop.stonePick && !builds.some(s => s.id === "shelter") &&
       shop.nearHome && Date.now() >= (area.siteCheckAt ?? 0)) {
-    const site = findSite(bot, home);
+    const site = findSite(bot, home, area);
     if (site) builds.unshift(planShelter(bot, site));
     else area.siteCheckAt = Date.now() + 120000;
   }

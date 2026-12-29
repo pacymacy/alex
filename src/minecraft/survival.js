@@ -1,4 +1,5 @@
 import { asVec } from "./steps.js";
+import { hasFloor } from "./foundation.js";
 
 // Mineflayer reports a mix of "mob", "hostile" and "animal" across versions.
 // Use explicit names so we don't attack neutral mobs, pets or players.
@@ -133,7 +134,7 @@ function shelterGate(bot, area, threats) {
   if (!inside(bot.entity.position) || threats.some(t => inside(t.entity.position) ||
       ["vex", "warden", "wither", "ender_dragon"].includes(t.name))) return null;
   const gate = bot.blockAt(asVec(shelter.gate));
-  if (gate?.name !== shelter.gate.name ||
+  if (gate?.name !== shelter.gate.name || !hasFloor(bot, shelter) ||
       !shelter.blocks.every(p => p.name === "torch" || bot.blockAt(asVec(p))?.name === p.name)) return null;
   return gate;
 }

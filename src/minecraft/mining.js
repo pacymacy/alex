@@ -3,6 +3,7 @@ import { visibleDrops, findDrop, approachDrop } from "./drops.js";
 import { freeSlots, itemCounts, remainingUses } from "./inventory.js";
 import { findNearbyHostiles } from "./survival.js";
 import { samePoint } from "../runtime/memory.js";
+import { floorOf } from "./foundation.js";
 
 const DROPS = {
   stone: ["cobblestone"], deepslate: ["cobbled_deepslate"],
@@ -22,7 +23,7 @@ const DIRECTIONS = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0,
 export function digRisk(bot, pos, area) {
   const feet = bot.entity.position.floored();
   if (pos.x === feet.x && pos.z === feet.z && pos.y < feet.y) return "Below Alex";
-  if (area?.structures.some(s => [s.gate, s.bed, s.bed?.head].some(p =>
+  if (area?.structures.some(s => floorOf(s, pos) || [s.gate, s.bed, s.bed?.head].some(p =>
       samePoint(p, pos) || samePoint(p, pos.offset(0, 1, 0))) ||
       s.blocks.some(p => samePoint(p, pos) || samePoint(p, pos.offset(0, 1, 0))))) {
     return "Part of a build";

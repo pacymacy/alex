@@ -17,6 +17,7 @@
     "test": "npm run test:scenarios && node --test test/*.test.js",
     "test:integration": "node --test test/integration/*.test.js",
     "test:field": "node scripts/test-field.mjs",
+    "test:foundation": "node scripts/test-foundation.mjs",
     "test:cave": "node scripts/test-cave.mjs",
     "test:expedition": "node scripts/test-expedition.mjs",
     "test:independent": "node scripts/test-independent.mjs",

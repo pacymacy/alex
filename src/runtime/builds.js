@@ -1,14 +1,16 @@
 import { asVec } from "../minecraft/steps.js";
-import { isAir, solid } from "../minecraft/placement.js";
+import { isAir } from "../minecraft/placement.js";
+import { foundation } from "../minecraft/foundation.js";
 import { GRASS } from "../minecraft/farming.js";
-import { point } from "./memory.js";
+import { point, samePoint } from "./memory.js";
 import { isBlocked, complete } from "./objectives.js";
 import { plan, travel } from "./resources.js";
 
 const MATERIALS = ["cobblestone", "cobbled_deepslate", "blackstone"];
 
 // A 5 x 4 field shelter with a two-high entrance on its south side.
-// Walls first, then the roof from the rim inwards so each block has support.
+// The first wall course doubles as a step. Finish the back wall, use
+// the side ledge to start the roof, then close the remaining upper walls.
 export function shelterAt(center) {
   const pos = asVec(point(center));
   const blocks = [];
@@ -21,6 +23,12 @@ export function shelterAt(center) {
       }
     }
   }
+  const phase = block => {
+    if (block.y === pos.y) return 0;
+    if (block.y === pos.y + 2) return 2;
+    return block.z === pos.z - 2 ? 1 : 3;
+  };
+  blocks.sort((a, b) => phase(a) - phase(b));
   blocks.push({ ...point(pos.offset(-1, 0, -1)), name: "torch" });
   return { ...point(pos), id: "shelter", label: "Field shelter", status: "planned", confirmed: 0, blocks };
 }
@@ -29,8 +37,6 @@ function sitePlants(bot, center) {
   const grass = [];
   for (let z = -2; z <= 2; z++) {
     for (let x = -2; x <= 2; x++) {
-      const ground = bot.blockAt(center.offset(x, -1, z));
-      if (!solid(ground) || /leaves|ice|cactus|magma|campfire|sand$|gravel/.test(ground.name)) return null;
       for (let y = 0; y <= 2; y++) {
         const pos = center.offset(x, y, z);
         const block = bot.blockAt(pos);
@@ -43,17 +49,23 @@ function sitePlants(bot, center) {
   return grass;
 }
 
-export function findSite(bot, home) {
+export function findSite(bot, home, area) {
   const base = asVec(point(home));
+  const avoid = area ? [area.quarry?.entrance, area.mine?.entrance, ...(area.garden ?? []), ...(area.grove ?? []),
+    ...area.chests, ...area.stations, ...area.structures].filter(Boolean) : [];
   let best;
   for (const r of [4, 6, 8, 10]) {
     for (const [x, z] of [[0, -r], [r, 0], [-r, 0], [0, r], [r, -r], [-r, -r], [r, r], [-r, r]]) {
+      if (avoid.some(p => Math.abs(p.x - base.x - x) <= 2 && Math.abs(p.z - base.z - z) <= 2)) continue;
       for (const y of [0, 1, -1, 2, -2]) {
         const center = base.offset(x, y, z);
+        const { holes } = foundation(bot, center);
+        if (!holes) continue;
         const plants = sitePlants(bot, center);
         if (!plants) continue;
-        if (!plants.length) return center;
-        if (!best || plants.length < best.count) best = { center, count: plants.length };
+        const cost = plants.length + holes.length * 3;
+        if (!cost) return center;
+        if (!best || cost < best.cost) best = { center, cost };
       }
     }
   }
@@ -62,6 +74,8 @@ export function findSite(bot, home) {
 
 export function planShelter(bot, site) {
   const shelter = shelterAt(site);
+  const { holes } = foundation(bot, site);
+  if (holes) shelter.blocks.unshift(...holes);
   const plants = sitePlants(bot, asVec(site));
   if (plants?.length) shelter.clearing = plants;
   return shelter;
@@ -72,6 +86,16 @@ export function inspectStructure(bot, structure) {
   let unknown = 0;
   let occupied = 0;
   const missing = [];
+  if (structure.id === "shelter") {
+    const floor = foundation(bot, structure);
+    if (floor.unknown) unknown++;
+    else if (floor.unsafe) occupied++;
+    else {
+      const repairs = floor.holes.filter(pos => !structure.blocks.some(b => samePoint(b, pos)));
+      // Check for new holes even when the walls and roof remain intact.
+      if (repairs.length) structure.blocks.unshift(...repairs);
+    }
+  }
   for (const target of structure.blocks) {
     const block = bot.blockAt(asVec(target));
     if (!block) {
@@ -85,8 +109,8 @@ export function inspectStructure(bot, structure) {
   }
   if (!unknown) {
     structure.confirmed = confirmed;
-    if (structure.clearing?.length) structure.status = "preparing";
-    else if (occupied) structure.status = "obstructed";
+    if (occupied) structure.status = "obstructed";
+    else if (structure.clearing?.length) structure.status = "preparing";
     else if (!missing.length) structure.status = "complete";
     else structure.status = structure.completedAt ? "repair" : "building";
     if (structure.status === "complete") structure.completedAt ??= Date.now();
@@ -115,7 +139,8 @@ export function workOnStructure(ctx, structure) {
     return null;
   }
   if (occupied) return null; // Never clear someone else's blocks.
-  const next = missing.find(p => !isBlocked(area, p));
+  const floor = missing.some(p => p.foundation);
+  const next = missing.find(p => (!floor || p.foundation) && !isBlocked(area, p));
   if (!next) return null;
   const materials = MATERIALS.concat(Object.keys(inv.items).filter(k => k.endsWith("_planks")));
   // Gather a batch before travelling back. A fixed target prevents one
@@ -146,8 +171,9 @@ export function workOnStructure(ctx, structure) {
     }
     return shop.retrieve(MATERIALS, Math.min(16, missing.length)) ?? shop.stone() ?? shop.planks(8);
   }
-  return plan(`${structure.status === "repair" ? "Repair" : "Build"} ${structure.label} ${structure.confirmed}/${structure.blocks.length}`, {
-    type: "place_block", block: next.name, position: point(next)
+  const part = next.foundation ? "foundation" : structure.label;
+  return plan(`${structure.status === "repair" ? "Repair" : "Build"} ${part} ${structure.confirmed}/${structure.blocks.length}`, {
+    type: "place_block", block: next.name, position: point(next), ...(next.foundation ? { floorOnly: true } : {})
   });
 }
 

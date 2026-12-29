@@ -52,6 +52,7 @@ test("bed use requires a known solo roster, an intact own bed, a closed gate and
     ({ shelter }) => { delete shelter.bed; },
     ({ shelter, put }) => put(shelter.blocks[0], "air"),
     ({ shelter, put }) => put(shelter.gate, "air"),
+    ({ shelter, put }) => put({ ...shelter, y: 63 }, "air"),
     ({ shelter, put }) => put(shelter.bed.head, "air")
   ]) {
     const ctx = cabin();

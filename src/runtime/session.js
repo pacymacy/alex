@@ -195,7 +195,7 @@ export function startSession(bot, config, planner, memory, controls) {
     });
   }
 
-  const loop = setInterval(() => tick().catch(report), config.loopIntervalMs);
+  let loop;
   const safety = setInterval(() => {
     if (state.ready && !closing && (!state.paused || state.busy)) escape()?.catch(report);
   }, 300);
@@ -207,6 +207,10 @@ export function startSession(bot, config, planner, memory, controls) {
     bot.pathfinder.setMovements(survivalMovements(bot, pathfinder.Movements));
     state.area = memory.area(dimensionOf(bot));
     state.ready = true;
+    // Login duration varies. Give spawn packets a full interval to populate
+    // nearby blocks and inventory before reconciling saved stations.
+    clearInterval(loop);
+    loop = setInterval(() => tick().catch(report), config.loopIntervalMs);
     observeChanges();
     console.log(`[alex] Spawned as ${bot.username}. ${state.personality.active} in ${dimensionOf(bot)}`);
     if (state.tickCount === 0) safeChat(bot, state, 0, "alex online. type !alex help").catch(report);

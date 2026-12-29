@@ -15,6 +15,7 @@ Use a clean checkout, Node 22 or newer and `npm ci`. Run commands at the reposit
 | `npm run test:field -- 4` | Start empty on grass with four soil layers, water, trees and no exposed stone, food or ores. Set the depth from one to six. Allow up to eight minutes. |
 | `npm run test:cave -- --snapshot` | Equip a miner at the surface, then require a workshop in solid rock, two branch endpoints and a navigable return trip. Save `data/soak-memory-cave.json`. |
 | `npm run test:expedition -- --snapshot` | Start at a supplied base, dig toward a sealed diamond vein near Y −40, climb back and craft a diamond pickaxe. Save `data/soak-memory-diamond.json`. |
+| `npm run test:foundation` | Supply materials on uneven ground. Require a completed shelter and gate, remove a floor block and verify the repair against the world. |
 | `npm run soak -- 14 --challenge --snapshot` | Run for 14 real minutes with scripted disturbances and export the final test memory. The first disturbance is at minute eight. |
 | `npm run journal -- --demo` | Generate an offline report from the fast simulation. Open a saved `data/soak-memory.json` with its file picker to examine the protocol run. |
 
