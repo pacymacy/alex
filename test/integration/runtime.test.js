@@ -185,3 +185,89 @@ test("Cave Dweller digs and walks down a three-step staircase before marking hom
   world.command("wp info home_core");
   await world.until(() => world.messages.some(m => m.includes("home_core @11,61,8")));
 });
+
+test("paused Alex records new items without moving or starting any projects", async t => {
+  const world = await startWorld(t);
+  world.command("pause");
+  await world.until(() => world.messages.some(m => m.includes("[alex] paused")));
+  const dir = world.cwd + "/data/worlds/";
+  const [file] = await readdir(dir);
+  const load = async () => JSON.parse(await readFile(dir + file, "utf8"));
+  await world.until(async () => (await load()).inventory?.snapshot.free === 36);
+  world.slot(9, "torch", 32);
+  await world.until(async () => (await load()).inventory?.snapshot.items.torch === 32);
+  assert.equal((await load()).dimensions.overworld.current, null);
+});
+
+test("Alex harvests ripe wheat and plants seeds in the same farmland", async t => {
+  const world = await startWorld(t);
+  const { scriptedWorld } = await import("../support/protocol-world.js");
+  const scene = scriptedWorld(world);
+  scene.setBlock({ x: 9, y: 63, z: 8 }, "farmland");
+  scene.setBlock({ x: 9, y: 64, z: 8 }, "wheat", 7);
+  await world.until(() => world.output.includes("harvest=OK"));
+  await world.until(() => world.output.includes("plant=OK"));
+  assert.equal(scene.stats.digs, 1);
+  assert.equal(scene.stats.placed, 1);
+  assert.equal(scene.inventory.find(i => i?.name === "wheat").count, 1);
+  assert.equal(scene.inventory.find(i => i?.name === "wheat_seeds").count, 1);
+  world.command("garden");
+  await world.until(() => world.messages.some(m => m.includes("growing harvested=1")));
+});
+
+test("owner stock targets work without a model, persist across pause and stop on completion", async t => {
+  const world = await startWorld(t);
+  const { scriptedWorld } = await import("../support/protocol-world.js");
+  const scene = scriptedWorld(world);
+  world.command("pause");
+  await world.until(() => world.messages.some(m => m.includes("[alex] paused")));
+  scene.give("coal", 4);
+  scene.give("stick", 4);
+  world.command("stock torch 99");
+  await world.until(() => world.messages.some(m => m.includes("1-64")));
+  world.command("stock torch 8");
+  await world.until(() => world.messages.some(m => m.includes("torch target 8") && m.includes("Paused.")));
+  const dir = world.cwd + "/data/worlds/";
+  const [file] = await readdir(dir);
+  const readStock = async () => JSON.parse(await readFile(dir + file, "utf8")).dimensions.overworld.stock;
+  assert.equal((await readStock()).count, 8);
+  assert.equal(scene.stats.crafts, 0);
+  world.command("resume");
+  await world.until(async () => (await readStock()).completedAt, 10000);
+  world.command("pause");
+  world.command("find torch");
+  await world.until(() => world.messages.some(m => m.includes("torch in pack x8")));
+  assert.equal(scene.stats.crafts, 2);
+  assert.equal((await readStock()).progress, 8);
+});
+
+test("Alex closes its own gate at dusk, opens it at dawn and walks out of a roofed shelter", async t => {
+  const { openMemory } = await import("../../src/runtime/memory.js");
+  const { shelterAt } = await import("../../src/runtime/builds.js");
+  const { scriptedWorld } = await import("../support/protocol-world.js");
+  const hut = shelterAt({ x: 8, y: 64, z: 8 });
+  for (const block of hut.blocks) block.name ??= "cobblestone";
+  hut.gate = { x: 8, y: 64, z: 9, name: "oak_fence_gate", open: false };
+  const world = await startWorld(t, {}, {
+    async prepare(config, cwd) {
+      const memory = await openMemory(config, cwd + "/data");
+      const area = memory.area("overworld");
+      area.structures.push(hut);
+      memory.data.waypoints.home = { x: 8, y: 64, z: 13, dimension: "overworld" };
+      await memory.save();
+    }
+  });
+  const scene = scriptedWorld(world);
+  for (const block of [...hut.blocks, hut.gate]) scene.setBlock(block, block.name);
+  await world.until(() => scene.stats.gateToggles === 1);
+  world.client.write("update_time", { age: 15000n, time: 15000n });
+  await world.until(() => scene.stats.gateToggles === 2);
+  assert.ok(world.position.z < 9);
+  world.client.write("update_time", { age: 25000n, time: 1000n });
+  await world.until(() => scene.stats.gateToggles === 3);
+  world.command("pause");
+  world.command("home");
+  await world.until(() => world.messages.some(m => m.includes("arrived home")));
+  assert.ok(world.position.z >= 11);
+  assert.doesNotMatch(world.output, /NO_PATH/);
+});

@@ -44,6 +44,9 @@ export async function withinAction(bot, parent, timeoutMs, run) {
       async do(operation) {
         signal.throwIfAborted();
         const result = await operation();
+        // A server can answer an open-container request after an interrupt.
+        // Close only that exact late window, never a subsequent interaction.
+        if (signal.aborted && result && result === bot.currentWindow && result.close) result.close();
         signal.throwIfAborted();
         return result;
       },

@@ -19,6 +19,7 @@ const drop = {
 
 export function simulation(inventory = {}, persona = "default") {
   const blocks = new Map();
+  const openGates = new Set();
   const equipped = {};
   const trace = [];
   const state = {
@@ -33,7 +34,7 @@ export function simulation(inventory = {}, persona = "default") {
     const pos = position.floored();
     const name = blocks.get(key(pos))?.name ?? (pos.y === 63 ? "grass_block" : pos.y < 63 ? "stone" : "air");
     const { id, boundingBox } = data.blocksByName[name];
-    return { position: pos, name, type: id, boundingBox, getProperties: () => ({}) };
+    return { position: pos, name, type: id, boundingBox, getProperties: () => ({ open: openGates.has(key(pos)) }) };
   }
   const bot = {
     registry: data, entity: { position: new Vec3(0, 64, 0) },
@@ -125,6 +126,12 @@ export function simulation(inventory = {}, persona = "default") {
       case "craft_item":
         craft(action);
         break;
+      case "toggle_gate": {
+        assert.equal(blockAt(asVec(action.position)).name, action.block);
+        if (action.open) openGates.add(key(action.position));
+        else openGates.delete(key(action.position));
+        break;
+      }
       case "inspect_chest":
       case "store_items":
       case "retrieve_items": {

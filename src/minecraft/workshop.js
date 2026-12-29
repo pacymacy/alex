@@ -14,8 +14,8 @@ export async function craftItem(bot, action, area, steps) {
   if (!recipe) {
     recipe = bot.recipesFor(item.id, null, count, true)[0];
     if (!recipe) throw failure("NO_RECIPE", "Missing materials for " + name);
-    table = bot.findBlock({ matching: bot.registry.blocksByName.crafting_table.id, maxDistance: 8 });
-    if (!table && action.table) table = await approachStation(bot, area, "crafting_table", action.table, steps);
+    if (action.table) table = await approachStation(bot, area, "crafting_table", action.table, steps);
+    else table = bot.findBlock({ matching: bot.registry.blocksByName.crafting_table.id, maxDistance: 8 });
     if (!table) table = await placeBlock(bot, { block: "crafting_table" }, area, steps);
     await steps.approach(table);
   }

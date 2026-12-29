@@ -124,7 +124,12 @@ export function recordDeath(bot, memory) {
   if (!position || ![position.x, position.y, position.z].every(Number.isFinite)) return;
   const at = Date.now();
   const location = point(position);
-  memory.area(dimension).lastDeath = { ...location, at, attempts: 0 };
+  const inventory = memory.data.inventory?.snapshot;
+  const carried = { ...inventory?.items };
+  for (const [slot, item] of Object.entries(inventory?.equipment ?? {})) {
+    if (slot !== "hand" && item) carried[item.name] = (carried[item.name] ?? 0) + item.count;
+  }
+  memory.area(dimension).lastDeath = { ...location, at, attempts: 0, carried, recovered: {} };
   memory.data.waypoints.last_death = {
     ...location, dimension, updatedAt: new Date(at).toISOString()
   };

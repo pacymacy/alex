@@ -95,7 +95,7 @@ export async function loadConfig(customPath) {
         personalities
       )
     },
-    loopIntervalMs: asInteger(parsed.loopIntervalMs, 4500, 1000, 60000),
+    loopIntervalMs: asInteger(parsed.loopIntervalMs, 1250, 1000, 60000),
     maxActionsPerTick: asInteger(parsed.maxActionsPerTick, 3, 1, 8),
     chatCooldownMs: asInteger(parsed.chatCooldownMs, 4000, 500, 60000),
     llm: {

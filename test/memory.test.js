@@ -46,10 +46,16 @@ test("legacy waypoints migrate once and corrupt memory is never silently overwri
 
 test("death records preserve negative coordinates and dimension", async t => {
   const memory = await openMemory(config, await setup(t));
+  const pick = { name: "iron_pickaxe", count: 1 };
+  memory.data.inventory = { snapshot: {
+    items: { iron_pickaxe: 1, apple: 4 },
+    equipment: { hand: pick, head: { name: "iron_helmet", count: 1 } }
+  } };
   recordDeath({ entity: { position: { x: -0.5, y: 12, z: 4 } }, game: { dimension: "nether" } }, memory);
   assert.equal(memory.data.deaths, 1);
   assert.equal(memory.data.waypoints.last_death.x, -1);
   assert.equal(memory.area("nether").lastDeath.y, 12);
+  assert.deepEqual(memory.area("nether").lastDeath.carried, { iron_pickaxe: 1, apple: 4, iron_helmet: 1 });
   assert.equal(memory.area("overworld").lastDeath, null);
 });
 

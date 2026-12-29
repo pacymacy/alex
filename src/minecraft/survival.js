@@ -76,7 +76,20 @@ export function isDark(bot) {
 }
 
 export function survivalMovements(bot, Movements) {
-  const moves = new Movements(bot);
+  class SurvivalMovements extends Movements {
+    getBlock(...args) {
+      const block = super.getBlock(...args);
+      // Prismarine reports boundingBox="block" even on a fully open gate.
+      // Respect the actual collision shape without opening third-party gates.
+      if (block.name?.endsWith("_fence_gate") && block.shapes.length === 0 &&
+          block.getProperties().open && !this.blocksToAvoid.has(block.type)) {
+        block.safe = true;
+        block.physical = false;
+      }
+      return block;
+    }
+  }
+  const moves = new SurvivalMovements(bot);
   // Only explicit mining/building actions may change terrain.
   moves.canDig = false;
   moves.scafoldingBlocks = [];
@@ -84,6 +97,23 @@ export function survivalMovements(bot, Movements) {
   moves.allowParkour = false;
   moves.maxDropDown = 3;
   moves.infiniteLiquidDropdownDistance = false;
+  // Avoid crossing the aggro radius on the way to a safe destination. Limit
+  // the entity scan during the pathfinder's inner loop, leaving escape routes
+  // possible when every first step starts inside the danger zone.
+  let expires = 0;
+  let nearby = [];
+  moves.exclusionAreasStep.push(block => {
+    if (Date.now() >= expires) {
+      nearby = findNearbyHostiles(bot, 48);
+      expires = Date.now() + 250;
+    }
+    let penalty = 0;
+    for (const { entity } of nearby) {
+      const d = entity.position.distanceTo(block.position);
+      if (d < 7) penalty += (7 - d) * 2;
+    }
+    return Math.min(40, penalty);
+  });
   for (const name of ["magma_block", "campfire", "soul_campfire", "soul_fire", "cactus", "powder_snow", "sweet_berry_bush"]) {
     const id = bot.registry.blocksByName[name]?.id;
     if (id) moves.blocksToAvoid.add(id);
@@ -99,4 +129,20 @@ export function emergency(bot) {
   if (!needsEscape(bot, threats)) return null;
   const radius = threats.some(t => ["skeleton", "stray", "pillager", "warden"].includes(t.name)) ? 16 : 12;
   return { type: "flee_hostiles", maxDistance: 14, fleeDistance: radius, durationMs: 6500 };
+}
+
+// A threat at a destination matters even after Alex escapes its melee range.
+// Re-check the actual entity positions on every decision so a cleared route can
+// reopen immediately. A wall between the bot and the destination is not proof
+// that the destination itself is safe.
+export function routeThreat(bot, action, state) {
+  const target = action.position ?? action.table ??
+    (action.type === "goto_waypoint" ? state.waypoints[action.name] : action);
+  if (!Number.isFinite(target?.x)) return null;
+  const radius = Math.max(0, action.radius ?? 0);
+  for (const { entity, name } of findNearbyHostiles(bot, 64)) {
+    const ranged = ["skeleton", "stray", "pillager", "witch", "bogged", "blaze", "warden"].includes(name);
+    if (entity.position.distanceTo(target) <= (ranged ? 15 : 8) + radius) return name;
+  }
+  return null;
 }

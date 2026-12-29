@@ -3,6 +3,7 @@ import { inventorySnapshot } from "../minecraft/inventory.js";
 import { listPersonalities } from "./autonomy.js";
 import { describeObjective } from "./objectives.js";
 import { normalizeWaypointName } from "./waypoints.js";
+import { STOCK_ITEMS, stockStatus, updateStock } from "./stock.js";
 
 const coords = p => [p.x, p.y, p.z].map(Math.floor).join(",");
 const list = counts => Object.entries(counts).sort((a, b) => b[1] - a[1])
@@ -21,10 +22,11 @@ export function personality(config, active, allowHotSwap) {
 }
 
 const HELP = {
-  main: "status | why | stats | journal | inv | gear | chests | builds | garden | wp | home | come | follow | pause | resume | tick | goal | auto | mode | persona | safety | save",
+  main: "status why stats journal inv gear find chests builds garden stock wp home come follow pause resume tick goal auto mode persona safety save. Try help goals.",
   wp: "wp set/goto/del/info <name> | wp list",
   persona: "persona list | set <default|cave_dweller> | stage | lock | unlock",
-  goals: "goal <task> uses the model. mode auto resumes projects. auto on/off toggles projects. pause stops work."
+  goals: "stock <item> <1-64> runs locally. goal <task> uses a model. mode auto resumes projects. pause stops work.",
+  stock: "stock <item> <1-64> | stock list | stock cancel. Counts pack and recorded chest contents. Example: stock torch 32."
 };
 
 export async function handleCommand(runtime, text, reply) {
@@ -87,6 +89,40 @@ export async function handleCommand(runtime, text, reply) {
         .concat(inv.tools.map(describe)));
     case "chests":
       return page(area.chests.flatMap(chest => [`@${coords(chest)} ${chest.checkedAt ? "last seen" : "unchecked"}`, ...list(chest.items).split(", ")]));
+    case "find": {
+      if (!sub || !/^[a-z0-9_]{1,60}$/.test(sub)) return reply("find <item>. Example: find iron_ingot");
+      const entries = [sub + " in pack x" + (inv.items[sub] ?? 0)];
+      for (const [slot, gear] of Object.entries(inv.equipment)) {
+        if (gear?.name === sub) entries.push("equipped " + slot);
+      }
+      for (const chest of area.chests) {
+        if (chest.items[sub]) entries.push("chest @" + coords(chest) + " x" + chest.items[sub]);
+      }
+      for (const site of area.resources) {
+        if (site.name === sub) entries.push("seen @" + coords(site));
+      }
+      return page(entries);
+    }
+    case "stock": {
+      if (!sub) return reply(stockStatus(area, inv));
+      if (sub === "list") return page(STOCK_ITEMS.filter(item => bot.registry.itemsByName[item]));
+      if (sub === "cancel") {
+        delete area.stock;
+        if (area.current?.id.startsWith("stock_")) interrupt();
+        await memory.save();
+        return reply("stock target cleared");
+      }
+      const count = Number(rest[1]);
+      if (rest.length !== 2 || !STOCK_ITEMS.includes(sub) || !bot.registry.itemsByName[sub] ||
+          !Number.isInteger(count) || count < 1 || count > 64) return reply(HELP.stock);
+      interrupt();
+      area.stock = { item: sub, count, startedAt: Date.now() };
+      state.goalMode = "auto";
+      state.autonomyEnabled = true;
+      updateStock(area, inv);
+      await memory.save();
+      return reply(stockStatus(area, inv) + (state.paused ? " Paused." : ""));
+    }
     case "garden":
       return page((area.garden ?? []).map(p => `${p.crop} @${coords(p)} ${p.status} harvested=${p.harvests}`));
     case "builds":
@@ -113,7 +149,10 @@ export async function handleCommand(runtime, text, reply) {
       if (["manual", "auto"].includes(sub)) {
         interrupt();
         state.goalMode = sub;
-        if (sub === "auto") state.goal = config.initialGoal;
+        if (sub === "auto") {
+          state.goal = config.initialGoal;
+          state.autonomyEnabled = true;
+        }
       }
       return reply("mode=" + state.goalMode);
     case "persona":

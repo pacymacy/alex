@@ -18,17 +18,19 @@ export function scriptedWorld(world) {
   const { client } = world;
   const blocks = new Map();
   const containers = new Map();
+  const openGates = new Set();
   const inventory = Array(46).fill(null);
   let held = 36;
   let window;
   let counter = 0;
   let stateId = 0;
-  const stats = { digs: 0, placed: 0, crafts: 0, opens: 0, smelts: 0, snacks: 0 };
+  const stats = { digs: 0, placed: 0, crafts: 0, opens: 0, smelts: 0, snacks: 0, gateToggles: 0 };
 
-  function setBlock(pos, name) {
+  function setBlock(pos, name, age) {
+    openGates.delete(key(pos));
     if (name === "air") blocks.delete(key(pos));
     else blocks.set(key(pos), name);
-    world.block(pos, name);
+    world.block(pos, name, age);
   }
   function slot(index, name, count) {
     inventory[index] = count > 0 ? new Item(data.itemsByName[name].id, count) : null;
@@ -78,15 +80,30 @@ export function scriptedWorld(world) {
   });
   client.on("block_dig", ({ location, status }) => {
     const block = blocks.get(key(location));
-    if (status !== 2 || !block) return;
+    if (!block || (status !== 2 && !(block === "wheat" && status === 0))) return;
     stats.digs++;
     setBlock(location, "air");
     give(drop[block] ?? block);
+    if (block === "wheat") give("wheat_seeds", 2);
   });
   client.on("block_place", ({ location, direction }) => {
     const block = blocks.get(key(location));
     if (types[block]) return open(location, block);
+    if (block?.endsWith("_fence_gate")) {
+      const opening = !openGates.delete(key(location));
+      if (opening) openGates.add(key(location));
+      stats.gateToggles++;
+      // In the 1.20.4 block-state layout the open bit precedes powered.
+      client.write("block_change", { location, type: data.blocksByName[block].defaultState - (opening ? 2 : 0) });
+      return;
+    }
     const item = inventory[held];
+    if (block === "farmland" && item?.name === "wheat_seeds" && direction === 1) {
+      setBlock({ ...location, y: location.y + 1 }, "wheat", 0);
+      slot(held, item.name, item.count - 1);
+      stats.placed++;
+      return;
+    }
     if (!item || !data.blocksByName[item.name] || !face[direction]) return;
     const pos = new Vec3(location.x, location.y, location.z).offset(...face[direction]);
     if (blocks.has(key(pos))) return;

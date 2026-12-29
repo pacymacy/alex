@@ -101,16 +101,20 @@ export function workOnStructure(ctx, structure) {
   }
   structure.batchTarget = 0;
   const preferred = materials.sort((a, b) => shop.count(b) - shop.count(a))[0];
-  if (!next.name && shop.count(preferred)) next.name = preferred;
+  if ((!next.name || (next.name !== "torch" && !shop.count(next.name))) && shop.count(preferred)) {
+    // A damaged wall may have used stone that is no longer available.
+    // Keep an exact record of the replacement material for future inspections.
+    next.name = preferred;
+  }
   if (!next.name || !shop.count(next.name)) {
     if (next.name === "torch") return shop.make("torch");
     if (next.name?.endsWith("_planks")) {
       const kind = next.name.slice(0, -7);
       const log = kind + (["crimson", "warped"].includes(kind) ? "_stem" : "_log");
-      return shop.count(log) ? shop.craft(next.name, 4) : survey.mine([log]);
+      return shop.count(log) ? shop.craft(next.name, 4) :
+        shop.retrieve([next.name], 1) ?? survey.mine([log]) ?? survey.mine(["stone", "deepslate"]) ?? shop.planks(4);
     }
-    const names = next.name === "cobbled_deepslate" ? ["deepslate"] : next.name ? ["stone"] : ["stone", "deepslate"];
-    return shop.retrieve(next.name ? [next.name] : MATERIALS, 32) ?? survey.mine(names) ?? shop.planks(8);
+    return shop.retrieve(MATERIALS, Math.min(16, missing.length)) ?? survey.mine(["stone", "deepslate"]) ?? shop.planks(8);
   }
   return plan(`${structure.status === "repair" ? "Repair" : "Build"} ${structure.label} ${structure.confirmed}/${structure.blocks.length}`, {
     type: "place_block", block: next.name, position: point(next)

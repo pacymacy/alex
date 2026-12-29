@@ -1,6 +1,10 @@
+import { recover } from "./recovery.js";
+import { stockAction, updateStock } from "./stock.js";
+import { stash, packRecoveryKit } from "./storage.js";
+import { insideShelter, installGate, operateGate } from "./entrance.js";
 import { tendGarden } from "./garden.js";
 import { inventorySnapshot, nextEquipmentUpgrade } from "../minecraft/inventory.js";
-import { findNearbyHostiles, isDark, isNight, needsEscape } from "../minecraft/survival.js";
+import { findNearbyHostiles, isDark, isNight, needsEscape, routeThreat } from "../minecraft/survival.js";
 import { nearbyPlacement } from "../minecraft/placement.js";
 import { newDimension, point, dimensionOf } from "./memory.js";
 import { complete, pursue, isBlocked, cooldown } from "./objectives.js";
@@ -11,13 +15,6 @@ import { createSurvey, DIAMOND, plan, travel, reconcileStations, tunnelStep } fr
 const PERSONAS = ["default", "cave_dweller"];
 export const listPersonalities = () => [...PERSONAS];
 export const normalizePersonalityName = name => PERSONAS.includes(name) ? name : "default";
-const reserve = {
-  cobblestone: 64, cobbled_deepslate: 64, stone: 32, dirt: 16, granite: 8, andesite: 8,
-  diorite: 8, gravel: 8, coal: 24, redstone: 8, lapis_lazuli: 8, copper_ingot: 8,
-  raw_copper: 8, gold_ingot: 8, diamond: 3, iron_ingot: 16, bone: 8, string: 8,
-  rotten_flesh: 0, spider_eye: 0, wheat_seeds: 8, flint: 4
-};
-
 function stageOf(ctx) {
   const { shop, state, cave, policy, inv, core } = ctx;
   if (!cave) return !shop.hasPick ? "BASE-0" : !shop.stonePick ? "BASE-1" : !shop.ironPick ? "BASE-2" : "BASE-3";
@@ -60,7 +57,10 @@ function safety(ctx) {
   if (isNight(bot) && !underground) {
     const shelter = area.structures.find(s => s.id === "shelter" && s.status === "complete");
     const refuge = shelter ?? home;
-    if (refuge && bot.entity.position.distanceTo(refuge) > (shelter ? 2 : 6)) {
+    const inside = shelter && insideShelter(bot, shelter);
+    const gate = operateGate(ctx, shelter, !inside);
+    if (gate) return select(ctx, "shelter_night", "Take cover", "Nightfall.", gate);
+    if (refuge && (shelter ? !inside : bot.entity.position.distanceTo(refuge) > 6) && !isBlocked(area, refuge)) {
       return select(ctx, "shelter_night", "Take cover", "Nightfall.", travel("Night shelter: return", refuge, shelter ? 0 : 3));
     }
     const lighting = inv.items.torch && isDark(bot) && Date.now() - (area.lastLightAt ?? 0) > 30000;
@@ -69,48 +69,6 @@ function safety(ctx) {
       ? plan("Night shelter: light the perimeter", { type: "place_block", block: "torch" })
       : craft ? shop.make("torch") : plan("Night shelter: hold position", { type: "wait", ms: 500 }));
   }
-  return null;
-}
-
-function stash(ctx) {
-  const { shop, inv, area, bot } = ctx;
-  const chest = area.chests.find(c => !isBlocked(area, c) && (c.free !== 0 || !c.checkedAt));
-  const surplus = Object.entries(inv.items).filter(([name, count]) => count > reserve[name])
-    .sort(([a, x], [b, y]) => y - reserve[b] - (x - reserve[a]));
-  if (chest && (inv.free <= 4 || shop.nearHome)) {
-    if (!chest.checkedAt || Date.now() - chest.checkedAt > 300000) {
-      return plan("Check stored supplies", { type: "inspect_chest", position: point(chest) });
-    }
-    const entry = surplus.find(([name, count]) => count - reserve[name] >= (inv.free <= 4 ? 1 : 16));
-    if (entry) {
-      const [item, count] = entry;
-      return plan("Store spare " + item, { type: "store_items", position: point(chest), item, count: count - reserve[item] });
-    }
-  }
-  if (inv.free > 2 || !surplus.length) return null;
-  if (inv.items.chest && !chest && area.chests.length < 4) return shop.setup("chest");
-  if (area.chests.length) return null;
-  if (bot.inventory.items().some(i => inv.items[i.name] - i.count >= reserve[i.name] && reserve[i.name] <= 16) ||
-      surplus.some(([name, count]) => name === "cobblestone" && count > 192)) {
-    return plan("Emergency inventory cleanup", { type: "drop_items", minFreeSlots: 4 });
-  }
-  return null;
-}
-
-function recover(ctx) {
-  const { area, bot, inv } = ctx;
-  const death = area.lastDeath;
-  if (!death || death.done || death.attempts >= 2 || Date.now() - death.at > 240000 ||
-      bot.health < 18 || bot.food < 14 || isNight(bot) || findNearbyHostiles(bot, 16).length ||
-      !inv.free || bot.entity.position.distanceTo(death) > 64 || isBlocked(area, death)) return null;
-  const distance = bot.entity.position.distanceTo(death);
-  if (distance > 4) {
-    death.attempts++;
-    return travel("Approach the last death site", death, 3);
-  }
-  const drop = Object.values(bot.entities).find(e => e.name === "item" && e.position.distanceTo(death) < 6);
-  if (drop) return travel("Collect dropped gear", drop.position, 0);
-  death.done = true;
   return null;
 }
 
@@ -176,6 +134,9 @@ function chooseProject(ctx) {
   const fuelTarget = cave ? policy.minCoalReserve ?? 12 : 4;
   const equipment = nextEquipmentUpgrade(bot);
   if (equipment) return choose("equip", "Equip gear", "Better protection is available.", plan("Equip " + equipment.item, equipment));
+  const shelter = area.structures.find(s => s.id === "shelter");
+  const exit = operateGate(ctx, shelter, true);
+  if (exit) return choose("gate", "Open the shelter", "Make the doorway passable.", exit);
   const recovery = recover(ctx);
   if (recovery) return choose("recover", "Recover gear", "Recent death in daylight.", recovery);
   const storage = stash(ctx);
@@ -191,7 +152,7 @@ function chooseProject(ctx) {
   if (garden) return choose("garden", "Grow food", "Maintain a renewable food supply.", garden);
   if (inv.food >= foodTarget) done("food", "Stock food");
   else {
-    const food = shop.food();
+    const food = shop.food(foodTarget - inv.food);
     if (food) return choose("food", "Stock food", "Low food reserve.", food);
     if (bot.food <= 6 && !inv.food) return choose("forage", "Find food", "Hunger is critical.", surveyNext(ctx));
   }
@@ -199,6 +160,14 @@ function chooseProject(ctx) {
   if (shop.furnace?.batch && (Date.now() >= shop.furnace.batch.checkAt || shop.furnace.batch.needsFuel)) {
     const collect = shop.smelt();
     if (collect) return choose("smelt", "Tend furnace", "Check fuel and collect output.", collect);
+  }
+  if (area.stock && !area.stock.completedAt) {
+    const action = stockAction(ctx);
+    const order = area.stock;
+    order.waiting = !action;
+    if (action) return choose("stock_" + order.item,
+      "Stock " + order.item.replaceAll("_", " ") + " " + order.progress + "/" + order.count,
+      "Owner supply request.", action);
   }
   const stage = state.personality.stage;
   if (stage === "CD-2" && shop.stonePick) {
@@ -212,7 +181,8 @@ function chooseProject(ctx) {
 
   if (shop.hasPick) done("pick", "Obtain a pickaxe");
   else {
-    const tool = shop.make("wooden_pickaxe");
+    const tool = shop.retrieve(["diamond_pickaxe", "iron_pickaxe", "stone_pickaxe", "wooden_pickaxe"]) ??
+      shop.make("wooden_pickaxe");
     if (tool) return choose("pick", "Obtain a pickaxe", "Unlock stone mining.", tool);
   }
   const picks = inv.tools.filter(t => t.name.endsWith("_pickaxe"));
@@ -262,7 +232,7 @@ function chooseProject(ctx) {
 
   if (shop.count("torch") >= torchTarget) done("lights", "Stock torches");
   else if (shop.hasPick) {
-    const lights = shop.make("torch");
+    const lights = shop.retrieve(["torch"], torchTarget - shop.count("torch")) ?? shop.make("torch");
     if (lights) return choose("lights", "Stock torches", "Prepare for darkness.", lights);
   }
 
@@ -284,17 +254,21 @@ function chooseProject(ctx) {
     const next = workOnStructure(ctx, structure);
     if (next) return choose(structure.id, structure.label, "Maintain a usable base and lit routes.", next);
   }
+  if (!cave && shelter?.status === "complete") {
+    const gate = installGate(ctx, shelter);
+    if (gate) return choose("gate", "Fit a shelter gate", "Keep hostiles outside at night.", gate);
+  }
 
   if (shop.stonePick) {
     const armor = [["off-hand", "shield"], ["torso", "iron_chestplate"], ["legs", "iron_leggings"],
       ["head", "iron_helmet"], ["feet", "iron_boots"]];
     for (const [slot, item] of armor) {
       if (inv.equipment[slot] || shop.count(item)) {
-        done(item, "Equip " + item);
+        if (inv.equipment[slot]?.name === item) done(item, "Equip " + item);
         continue;
       }
       const next = shop.make(item);
-      if (next) return choose(item, "Craft " + item, "Improve defenses.", next);
+      if (next) return choose(item, "Craft " + item.replaceAll("_", " "), "Improve defenses.", next);
       break;
     }
     if (shop.count("iron_ingot") < ironTarget) {
@@ -316,6 +290,17 @@ function chooseProject(ctx) {
     const next = shop.count("diamond") >= 3 ? shop.make("diamond_pickaxe") : survey.mine(DIAMOND);
     if (next) return choose("diamond", "Reach diamond tools", "Upgrade the mining kit.", next);
   } else if (shop.ironPick) done("diamond", "Reach diamond tools");
+
+  const kit = packRecoveryKit(ctx, foodTarget, torchTarget);
+  if (kit) return choose("kit", "Prepare a recovery kit", "Keep food, lights and a pickaxe at base.", kit);
+  const remainingLights = 5 - area.structures.filter(s => s.id.startsWith("beacon_")).length;
+  if (!cave && remainingLights > 0 && shop.ironPick && shop.nearHome && inv.free >= 3 &&
+      builds.some(s => s.id === "shelter" && s.status === "complete") &&
+      shop.count("cobblestone") < remainingLights * 2) {
+    const stone = shop.retrieve(["cobblestone"], remainingLights * 2 - shop.count("cobblestone")) ??
+      survey.mine(["stone"], 16);
+    if (stone) return choose("markers", "Stock trail markers", "Mark surveyed routes with lights.", stone);
+  }
 
   if (cave && core && underground && inv.food < foodTarget && !isNight(bot) &&
       state.waypoints.surface_entry_main && Date.now() >= (area.nextForageAt ?? 0)) {
@@ -347,6 +332,7 @@ export function buildAutonomyPlan(bot, state) {
   const home = waypoint(homeName) ?? area.anchor;
   const ctx = { bot, state, area, inv, cave, policy, depth, underground, core, home };
   reconcileStations(bot, area);
+  updateStock(area, inv);
   ctx.survey = createSurvey(bot, area);
   ctx.shop = production({ ...ctx, home: home ?? bot.entity.position });
   const stage = stageOf(ctx);
@@ -364,8 +350,14 @@ export function buildAutonomyPlan(bot, state) {
     if (bot.entity.position.distanceTo(s) <= 16) inspectStructure(bot, s);
   }
   const urgent = safety(ctx);
+  const next = urgent ?? chooseProject(ctx);
+  const threat = state.safetyEnabled !== false && routeThreat(bot, next.actions[0], state);
+  if (threat) {
+    const hold = plan("Wait for " + threat + " near the destination to clear", { type: "wait", ms: 1000 });
+    area.current.next = hold.summary;
+    return { ...hold, objective: next.objective };
+  }
   if (urgent) return urgent;
-  const next = chooseProject(ctx);
   const retry = cooldown(area, next);
   if (!retry) return next;
   const wait = plan("Retry later after " + retry.reason, { type: "wait", ms: 500 });

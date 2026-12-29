@@ -64,7 +64,11 @@ h2 { font-size: 19px; line-height: 1.3; letter-spacing: -.45px; font-weight: 700
 #map [data-index] { cursor: pointer }
 #map [data-index]:hover { stroke: #152c25; stroke-width: 3px }
 .map-readout { padding: 12px 0; flex-wrap: wrap }
-.places { display: flex; flex-wrap: wrap; gap: 7px; max-height: 140px; overflow-y: auto }
+.places { display: flex; flex-wrap: wrap; gap: 7px; max-height: 156px; overflow-y: auto }
+details { border-top: 1px solid var(--rule); padding-top: 12px; margin-top: 12px }
+summary { font-size: 14px; cursor: pointer; font-weight: 600 }
+details[open] summary { margin-bottom: 12px }
+#target { margin: 14px 0 0; font-size: 14px; font-weight: 600 }
 .places button { padding: 5px 10px; border: 1px solid var(--rule); display: inline-flex; gap: 7px; align-items: center; font-size: 13px; text-align: left }
 .places button::before { content: ""; height: 9px; width: 9px; background: var(--dot); border-radius: 2px; flex-shrink: 0 }
 .places button[aria-pressed=true] { background: #edf4ed; border-color: #80a595 }

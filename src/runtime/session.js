@@ -29,7 +29,25 @@ export function startSession(bot, config, planner, memory) {
   let lastFlee = 0;
   let lastPlannerAt = 0;
   let requestId = 0;
+  let observationTimer;
   const runtime = { bot, config, planner, state, memory, interrupt, manual, tick };
+
+  function observeChanges() {
+    if (observationTimer || !state.ready || closing) return;
+    observationTimer = setTimeout(() => {
+      observationTimer = null;
+      if (!state.ready || closing || state.busy || bot.currentWindow) return;
+      memory.observe(bot);
+      memory.save().catch(report);
+    }, 350);
+  }
+  // Keep the journal accurate while paused, including gifts and equipment
+  // changes. During actions, run() saves after the container has closed.
+  bot.once("spawn", () => {
+    if (!closing) bot.inventory.on("updateSlot", observeChanges);
+  });
+  bot.on("heldItemChanged", observeChanges);
+  bot.on("health", observeChanges);
 
   function interrupt(reasonCode = "CANCELLED") {
     requestId++;
@@ -71,7 +89,11 @@ export function startSession(bot, config, planner, memory) {
     if (plan.actions[0].type === "survey" && results[0]?.ok && !signal.aborted) {
       recordSurvey(bot, area, plan.actions[0].sector);
     }
-    console.log(`[alex] #${state.tickCount} ${state.personality.stage} ${state.lastPlanSummary.slice(0, 140)} ${results.map(r => r.type + "=" + r.reasonCode).join(" ")}`);
+    const waiting = results.length === 1 && results[0].ok && results[0].type === "wait";
+    if (!waiting || Date.now() - (state.lastIdleLog ?? 0) >= 30000) {
+      if (waiting) state.lastIdleLog = Date.now();
+      console.log(`[alex] #${state.tickCount} ${state.personality.stage} ${state.lastPlanSummary.slice(0, 140)} ${results.map(r => r.type + "=" + r.reasonCode).join(" ")}`);
+    }
     return results;
   }
 
@@ -112,7 +134,8 @@ export function startSession(bot, config, planner, memory) {
       }
       const plan = buildAutonomyPlan(bot, state);
       if (plan) return act("auto", plan, signal);
-      if (!planner.available || (!force && Date.now() - lastPlannerAt < config.llm.minIntervalMs)) return;
+      if (state.goalMode !== "manual" || !planner.available ||
+          (!force && Date.now() - lastPlannerAt < config.llm.minIntervalMs)) return;
       lastPlannerAt = Date.now();
       const generated = await planner.plan({
         goal: state.goal, observation: buildObservation(bot, state),
@@ -132,6 +155,7 @@ export function startSession(bot, config, planner, memory) {
     bot.pathfinder.setMovements(survivalMovements(bot, pathfinder.Movements));
     state.area = memory.area(dimensionOf(bot));
     state.ready = true;
+    observeChanges();
     console.log(`[alex] Spawned as ${bot.username}. ${state.personality.active} in ${dimensionOf(bot)}`);
     if (state.tickCount === 0) safeChat(bot, state, 0, "alex online. type !alex help").catch(report);
   });
@@ -175,6 +199,11 @@ export function startSession(bot, config, planner, memory) {
     closing = true;
     clearInterval(loop);
     clearInterval(safety);
+    clearTimeout(observationTimer);
+    bot.inventory?.off("updateSlot", observeChanges);
+    bot.off("heldItemChanged", observeChanges);
+    bot.off("health", observeChanges);
+    if (state.ready && !bot.currentWindow) memory.observe(bot);
     if (state.ready) interrupt();
     state.ready = false;
     await memory.save();

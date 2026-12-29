@@ -12,7 +12,7 @@ async function snapshot() {
     const sim = simulation({ dirt: 52 });
     const { state, bot } = sim;
     sim.seed();
-    for (let i = 0; i < 250; i++) {
+    for (let i = 0; i < 350; i++) {
       const [action] = sim.step().actions;
       if (action.type === "survey") recordSurvey(bot, state.area, action.sector);
       if (Object.keys(state.area.sectors ?? {}).length >= 11) break;

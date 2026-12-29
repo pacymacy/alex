@@ -1,6 +1,6 @@
 import { tendCrop } from "./farming.js";
 import { normalizeWaypointName } from "../runtime/waypoints.js";
-import { dimensionOf } from "../runtime/memory.js";
+import { dimensionOf, samePoint } from "../runtime/memory.js";
 import { findNearbyHostiles, findBestFoodItem } from "./survival.js";
 import { itemCounts, freeSlots, worn } from "./inventory.js";
 import { failure, goals, stopControls, withinAction, asVec } from "./steps.js";
@@ -75,6 +75,22 @@ async function runAction(bot, action, context, steps) {
       const { x, y, z } = asVec(action);
       return steps.move(new goals.GoalNear(x, y, z, action.radius ?? 1), action.timeoutMs);
     }
+    case "collect_drop": {
+      const drop = bot.entities[action.entityId];
+      const death = area.lastDeath;
+      if (!death || drop?.getDroppedItem?.()?.name !== action.item ||
+          drop.position.distanceTo(action.position) > 2 || drop.position.distanceTo(death) > 6) {
+        throw failure("NO_TARGET", "Dropped item moved or disappeared");
+      }
+      const count = () => itemCounts(bot.inventory.items())[action.item] ?? 0;
+      const before = count();
+      const { x, y, z } = action.position;
+      await steps.move(new goals.GoalNear(x, y, z, 0), 6000);
+      if (!await steps.until(() => count() > before)) throw failure("NO_DROP", "Item not picked up");
+      death.recovered ??= {};
+      death.recovered[action.item] = (death.recovered[action.item] ?? 0) + count() - before;
+      return;
+    }
     case "plant":
     case "harvest":
     case "gather_seeds":
@@ -105,6 +121,25 @@ async function runAction(bot, action, context, steps) {
       return craftItem(bot, action, area, steps);
     case "place_block":
       return placeBlock(bot, action, area, steps);
+    case "toggle_gate": {
+      const pos = asVec(action.position);
+      if (!area.structures.some(s => samePoint(s.gate, pos) && s.gate.name === action.block)) {
+        throw failure("DANGER_ABORT", "Unknown gate");
+      }
+      await steps.move(new goals.GoalNear(pos.x, pos.y, pos.z, 2), 12000);
+      const block = bot.blockAt(pos);
+      if (block?.name !== action.block) throw failure("BLOCK_NOT_FOUND", "Missing gate");
+      if (block.getProperties().open === action.open) return;
+      const eye = bot.entity.position.offset(0, bot.entity.eyeHeight ?? 1.62, 0);
+      const ray = pos.offset(0.5, 0.5, 0.5).minus(eye);
+      const hit = bot.world.raycast(eye, ray.normalize(), ray.norm());
+      if (hit && !hit.position.equals(pos)) throw failure("NO_PATH", "Gate obstructed");
+      await steps.do(() => bot.activateBlock(block));
+      if (!await steps.until(() => bot.blockAt(pos)?.getProperties().open === action.open)) {
+        throw failure("PLACEMENT_FAILED", "Gate did not move");
+      }
+      return;
+    }
     case "inspect_chest":
     case "store_items":
     case "retrieve_items":

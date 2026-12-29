@@ -33,7 +33,7 @@
       "preferredMission": "underground_progression"
     }
   },
-  "loopIntervalMs": 4500,
+  "loopIntervalMs": 1250,
   "maxActionsPerTick": 3,
   "chatCooldownMs": 4000,
   "llm": {

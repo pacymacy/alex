@@ -29,7 +29,7 @@ function flatChunk() {
   return chunk.dump();
 }
 
-export async function startWorld(t, overrides = {}, { radius = 1 } = {}) {
+export async function startWorld(t, overrides = {}, { radius = 1, prepare } = {}) {
   const cwd = await mkdtemp(join(tmpdir(), "alex-test-"));
   const server = protocol.createServer({
     host: "127.0.0.1", port: 0, "online-mode": false, version
@@ -56,6 +56,7 @@ export async function startWorld(t, overrides = {}, { radius = 1 } = {}) {
     }
   };
   await writeFile(join(cwd, "test.json"), JSON.stringify(config));
+  if (prepare) await prepare(config, cwd);
   const joined = once(server, "playerJoin", { signal: AbortSignal.timeout(10000) });
   child = spawn(process.execPath, [resolve("src/index.js"), "test.json"], {
     cwd, env: { ...process.env, OPENAI_API_KEY: "", OPENROUTER_API_KEY: "", GEMINI_API_KEY: "", LLM_API_KEY: "" }
@@ -77,7 +78,7 @@ export async function startWorld(t, overrides = {}, { radius = 1 } = {}) {
     get output() { return output; },
     async until(condition, timeout = 6000) {
       const end = Date.now() + timeout;
-      while (!condition()) {
+      while (!await condition()) {
         if (Date.now() >= end || child.exitCode !== null || child.signalCode) {
           throw new Error(`Expected ${condition}. Last messages ${messages.slice(-5)}\n${output}`);
         }
@@ -109,8 +110,9 @@ export async function startWorld(t, overrides = {}, { radius = 1 } = {}) {
       const item = name ? new Item(data.itemsByName[name].id, count) : null;
       client.write("set_slot", { windowId: 0, stateId: 1, slot, item: Item.toNotch(item) });
     },
-    block(location, name) {
-      client.write("block_change", { location, type: data.blocksByName[name].defaultState });
+    block(location, name, age) {
+      const state = data.blocksByName[name];
+      client.write("block_change", { location, type: age === undefined ? state.defaultState : state.minStateId + age });
     },
     mob(name, location, entityId = 99) {
       client.write("spawn_entity", {

@@ -5,7 +5,7 @@ import { itemCounts } from "./inventory.js";
 
 const DOWN = new Vec3(0, -1, 0);
 const SIDES = [new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1)];
-const INTERACTIVE = /chest|barrel|furnace|crafting_table|shulker_box|door|button|lever|hopper|anvil|bed$|dispenser|dropper|smoker/;
+const INTERACTIVE = /chest|barrel|furnace|crafting_table|shulker_box|door|fence_gate|button|lever|hopper|anvil|bed$|dispenser|dropper|smoker/;
 
 export function isAir(block) {
   return block?.name === "air" || block?.name === "cave_air";
@@ -44,10 +44,11 @@ export async function placeBlock(bot, action, area, steps) {
   const name = action.block;
   const item = bot.inventory.items().find(i => i.name === name);
   if (!item || !bot.registry.blocksByName[name]) throw failure("INVALID_INPUT", "Missing block: " + name);
-  const reserved = area?.structures.flatMap(s => s.blocks) ?? [];
+  const reserved = area?.structures.flatMap(s => s.id === "shelter"
+    ? [...s.blocks, ...[0, 1, 2].map(z => ({ x: s.x, y: s.y, z: s.z + z }))] : s.blocks) ?? [];
   const pos = action.position ? asVec(action.position) : nearbyPlacement(bot, name, reserved);
   if (!pos || !available(bot, pos, name)) throw failure("PLACEMENT_FAILED", "No clear placement site");
-  const faces = (name === "torch" ? [DOWN] : [DOWN, ...SIDES])
+  const faces = (name === "torch" || action.shelterGate ? [DOWN] : [DOWN, ...SIDES])
     .filter(face => solid(bot.blockAt(pos.plus(face))));
   if (!faces.length) throw failure("PLACEMENT_FAILED", "No solid support");
   const goal = new goals.GoalPlaceBlock(pos, bot.world, { range: 4.25, faces });

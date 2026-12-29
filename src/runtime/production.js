@@ -73,8 +73,8 @@ export function production(ctx) {
     return retrieve(LOGS, Math.ceil(qty / 4)) ?? survey.mine(LOGS, 32);
   }
 
-  function make(item) {
-    const stored = retrieve([item]);
+  function make(item, { useStored = true } = {}) {
+    const stored = useStored && retrieve([item], item === "stick" || item === "torch" ? 4 : 1);
     if (stored) return stored;
     const recipe = RECIPES[item];
     if (!recipe) return null;
@@ -133,11 +133,17 @@ export function production(ctx) {
     });
   }
 
-  function iron(qty) {
-    const stored = retrieve(["iron_ingot"], qty);
+  function iron(qty, { useStored = true } = {}) {
+    const needed = Math.max(1, qty - count("iron_ingot"));
+    const stored = useStored && retrieve(["iron_ingot"], needed);
     if (stored) return stored;
     const ore = ORES.find(i => count(i));
-    if (ore && !furnace?.batch && (count(ore) >= Math.min(qty, 8) || !survey.find(IRON))) {
+    // Smelting takes time. Work on another objective while enough ore is
+    // already cooking, instead of stripping every exposed vein.
+    const pending = furnace?.batch;
+    if (pending && (ORES.includes(pending.item) ? pending.count : 0) +
+        ORES.reduce((n, name) => n + count(name), 0) >= needed) return null;
+    if (ore && !pending && (count(ore) >= Math.min(needed, 8) || !survey.find(IRON))) {
       const action = smelt(ore);
       if (action) return action;
     }
@@ -145,11 +151,13 @@ export function production(ctx) {
     return retrieve(ORES, 8) ?? survey.mine(IRON);
   }
 
-  function food() {
-    const stored = retrieve([...new Set(area.chests.flatMap(c => Object.keys(c.items)))].filter(i => isFood(bot, i)), 8);
-    if (stored) return stored;
+  function food(needed = 8, useStored = true) {
     if (count("wheat") >= 3) return craft("bread");
     if (count("hay_block")) return craft("wheat", 9);
+    if (useStored) {
+      const stored = retrieve([...new Set(area.chests.flatMap(c => Object.keys(c.items)))].filter(i => isFood(bot, i)), needed);
+      if (stored) return stored;
+    }
     const cookable = Object.keys(SMELTS).find(i => count(i) && isFood(bot, SMELTS[i]));
     if (cookable && furnace && has(FUEL) && !furnace.batch) return smelt(cookable);
     return forage(ctx) ?? survey.mine(["melon", "hay_block"], 20);

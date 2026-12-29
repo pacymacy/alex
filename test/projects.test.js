@@ -201,3 +201,122 @@ test("a nearly exhausted pickaxe triggers a spare before more mining", () => {
   assert.equal(next.objective, "spare");
   assert.equal(next.actions[0].item, "stone_pickaxe");
 });
+
+test("builds a working gate, lights routes and saves a kit it can actually retrieve after inventory loss", async () => {
+  const { recordSurvey } = await import("../src/runtime/resources.js");
+  const sim = simulation();
+  sim.seed();
+  sim.put(new Vec3(6, 64, 5), "hay_block");
+  for (let i = 0; i < 320; i++) {
+    const [action] = sim.step().actions;
+    if (action.type === "survey") recordSurvey(sim.bot, sim.state.area, action.sector);
+  }
+  const area = sim.state.area;
+  assert.equal(Object.keys(area.sectors).length, 24);
+  assert.equal(area.structures.filter(s => s.id.startsWith("beacon_") && s.status === "complete").length, 5);
+  assert.deepEqual(area.chests[0].items, { stone_pickaxe: 1, torch: 8, bread: 3 });
+  assert.ok(area.milestones.kit);
+  const hut = area.structures[0];
+  assert.equal(hut.gate.open, true);
+  sim.bot.time.timeOfDay = 15000;
+  assert.equal(sim.step().actions[0].type, "move_to");
+  assert.equal(sim.step().actions[0].open, false);
+  assert.equal(hut.gate.open, false);
+  const count = area.stats.ok;
+  assert.equal(sim.step().actions[0].type, "wait");
+  assert.equal(area.stats.ok, count, "a night spent waiting is not another completed action");
+  sim.bot.time.timeOfDay = 2000;
+  assert.equal(sim.step().actions[0].open, true);
+  for (const name of Object.keys(sim.inventory)) delete sim.inventory[name];
+  for (const slot of Object.keys(sim.equipped)) delete sim.equipped[slot];
+  const retrieved = [];
+  for (let i = 0; i < 6; i++) {
+    const [action] = sim.step().actions;
+    if (action.type === "retrieve_items") retrieved.push(action.item);
+  }
+  assert.deepEqual(retrieved, ["bread", "stone_pickaxe", "torch"]);
+  assert.ok(sim.inventory.stone_pickaxe);
+  assert.ok(sim.inventory.bread);
+});
+
+test("Alex waits out a zombie at the workbench instead of repeatedly approaching it after escape", () => {
+  const { bot, state, put, step } = simulation({ wheat: 3 });
+  step();
+  const pos = new Vec3(0, 64, 1);
+  put(pos, "crafting_table");
+  rememberStation(state.area, "crafting_table", pos);
+  bot.entity.position.x = 13;
+  bot.entities[11] = { name: "zombie", position: pos.clone() };
+  const hold = step();
+  assert.equal(hold.actions[0].type, "wait");
+  assert.match(hold.summary, /zombie/);
+  delete bot.entities[11];
+  assert.equal(step().actions[0].item, "bread");
+});
+
+test("an interrupted stone build can use available planks and records the replacement", () => {
+  const sim = simulation({ birch_planks: 2 });
+  const structure = shelterAt(new Vec3(0, 64, -5));
+  for (const block of structure.blocks) {
+    block.name ??= "cobblestone";
+    sim.put(block, block.name);
+  }
+  inspectStructure(sim.bot, structure);
+  sim.put(structure.blocks[0], "air");
+  const next = workOnStructure({
+    bot: sim.bot, area: sim.state.area, inv: { items: sim.inventory },
+    shop: { count: name => sim.inventory[name] ?? 0 }
+  }, structure);
+  assert.equal(next.actions[0].block, "birch_planks");
+  sim.put(next.actions[0].position, "birch_planks");
+  inspectStructure(sim.bot, structure);
+  assert.equal(structure.status, "complete");
+});
+
+test("recovery waits out unsafe sites, limits approach attempts and only targets lost items", () => {
+  const sim = simulation();
+  sim.step();
+  const { bot, state, put } = sim;
+  const death = { x: 15, y: 64, z: 0, at: Date.now(), attempts: 0, carried: { iron_pickaxe: 1 } };
+  state.area.lastDeath = death;
+  const plan = () => buildAutonomyPlan(bot, state);
+  put({ ...death, x: 14 }, "lava");
+  assert.notEqual(plan().objective, "recover");
+  put({ ...death, x: 14 }, "air");
+  bot.entities[1] = { name: "creeper", position: new Vec3(15, 64, 0) };
+  assert.notEqual(plan().objective, "recover");
+  delete bot.entities[1];
+  assert.equal(death.attempts, 0);
+  const approach = plan();
+  assert.equal(approach.objective, "recover");
+  recordResults(state.area, approach, [{ ok: true, reasonCode: "OK" }]);
+  assert.equal(death.attempts, 1);
+  death.attempts = 2;
+  assert.notEqual(plan().objective, "recover");
+  bot.entity.position.x = 14;
+  bot.entities[1] = { name: "item", id: 1, position: new Vec3(15, 64, 0), getDroppedItem: () => ({ name: "dirt" }) };
+  bot.entities[2] = { name: "item", id: 2, position: new Vec3(16, 64, 0), getDroppedItem: () => ({ name: "iron_pickaxe" }) };
+  assert.equal(plan().actions[0].entityId, 2);
+  delete bot.entities[2];
+  assert.notEqual(plan().objective, "recover");
+});
+
+test("one-shot supply goals include stored stock and give way to other projects if a resource is absent", () => {
+  const sim = simulation({ coal: 2, stick: 2, bread: 6 });
+  const { area } = sim.state;
+  sim.step();
+  const pos = new Vec3(1, 64, 0);
+  sim.put(pos, "chest");
+  rememberStation(area, "chest", pos);
+  area.chests[0].checkedAt = Date.now();
+  area.chests[0].items = { torch: 8 };
+  area.stock = { item: "torch", count: 12, startedAt: Date.now() };
+  assert.equal(sim.step().actions[0].type, "craft_item");
+  sim.step();
+  assert.ok(area.stock.completedAt);
+  assert.equal(area.stock.progress, 12);
+  area.stock = { item: "spruce_log", count: 64, startedAt: Date.now() };
+  sim.put(new Vec3(2, 64, 0), "birch_log");
+  assert.notEqual(sim.step().objective, "stock_spruce_log");
+  assert.equal(area.stock.waiting, true);
+});

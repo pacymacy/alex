@@ -155,7 +155,7 @@ function model(build) {
 function renderBuilds(builds) {
   const completed = builds.filter(build => build.status === "complete").length;
   byId("build-count").textContent = completed + " complete";
-  fill("builds", builds.map(build => {
+  function projectFor(build) {
     const project = element("div", undefined, "project");
     const info = element("div");
     const bar = element("progress");
@@ -165,9 +165,19 @@ function renderBuilds(builds) {
     info.append(element("strong", build.label), bar,
       element("span", build.confirmed + " / " + bar.max + " blocks · " + format(build.status), "meta"),
       element("code", coord(build)));
+    if (build.gate) info.append(element("span", format(build.gate.name) + (build.gate.open ? " open" : " closed"), "meta"));
     project.append(model(build), info);
     return project;
-  }), "No blueprints recorded yet.");
+  }
+  const isLight = build => build.id.startsWith("beacon_") && build.status === "complete";
+  const lights = builds.filter(isLight);
+  const entries = builds.filter(b => !isLight(b)).map(projectFor);
+  if (lights.length > 1) {
+    const extra = element("details");
+    extra.append(element("summary", lights.length + " completed trail lights"), ...lights.map(projectFor));
+    entries.push(extra);
+  } else entries.push(...lights.map(projectFor));
+  fill("builds", entries, "No blueprints recorded yet.");
 }
 
 function renderLedger() {
@@ -193,6 +203,13 @@ function render() {
   const inv = data.inventory?.snapshot ?? { items: {}, equipment: {}, tools: [] };
   const stats = area.stats ?? {};
   const goal = area.current;
+  const order = area.stock;
+  byId("target").hidden = !order;
+  if (order) {
+    byId("target").textContent = "Supply request · " + format(order.item) + " " +
+      order.progress + " / " + order.count + (order.completedAt ? " · Completed " +
+      date(order.completedAt) : order.waiting ? " · Looking for supplies" : " · In progress");
+  }
   byId("time").textContent = (snapshot.demo ? "Demo · " : "") + "Saved " + date(snapshot.at);
   byId("goal").textContent = goal ? readable(goal.label) : "No project selected";
   byId("reason").textContent = goal?.why ?? "Alex will choose a project when autonomy is active.";

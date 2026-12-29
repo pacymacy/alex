@@ -17,6 +17,8 @@ export function pursue(area, id, label, why, plan) {
     archive(area, "changed");
     area.current = { id, label, why, startedAt: Date.now(), steps: 0, failures: 0 };
   }
+  area.current.label = label;
+  area.current.why = why;
   area.current.next = plan.summary;
   return { ...plan, objective: id };
 }
@@ -41,6 +43,11 @@ export function recordResults(area, plan, results, source = "auto") {
     if (result.reasonCode === "CANCELLED") continue;
     const action = plan.actions[index];
     const stats = area.stats ??= { since: Date.now(), ok: 0, failed: 0, reasons: {}, actions: {} };
+    if (action.type === "wait" && result.ok) {
+      // Holding a safe spot overnight should not inflate completed work.
+      stats.waitMs = (stats.waitMs ?? 0) + (result.durationMs ?? action.ms ?? 0);
+      continue;
+    }
     stats[result.ok ? "ok" : "failed"]++;
     stats.actions[action.type] = (stats.actions[action.type] ?? 0) + 1;
     if (!result.ok) stats.reasons[result.reasonCode] = (stats.reasons[result.reasonCode] ?? 0) + 1;
@@ -58,6 +65,15 @@ export function recordResults(area, plan, results, source = "auto") {
     }
     if (result.ok && action.type === "mine_block" && action.position) {
       area.resources = area.resources.filter(pos => !samePoint(pos, action.position));
+    }
+    if (action.recovery && area.lastDeath && samePoint(area.lastDeath, action)) area.lastDeath.attempts++;
+    if (result.ok && action.shelterGate) {
+      const shelter = area.structures.find(s => s.id === "shelter");
+      if (shelter) shelter.gate = { ...point(action.position), name: action.block, open: false };
+    }
+    if (result.ok && action.type === "toggle_gate") {
+      const shelter = area.structures.find(s => samePoint(s.gate, action.position));
+      if (shelter) shelter.gate.open = action.open;
     }
     if (objective) {
       objective.lastResult = result.reasonCode;
