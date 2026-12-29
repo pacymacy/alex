@@ -302,9 +302,10 @@ test("Alex closes its own gate at dusk, opens it at dawn and walks out of a roof
   const scene = scriptedWorld(world);
   for (const block of [...hut.blocks, hut.gate]) scene.setBlock(block, block.name);
   await world.until(() => scene.stats.gateToggles === 1);
-  world.client.write("update_time", { age: 15000n, time: 15000n });
+  world.client.write("update_time", { age: 12100n, time: 12100n });
   await world.until(() => scene.stats.gateToggles === 2);
   assert.ok(world.position.z < 9);
+  world.client.write("update_time", { age: 15000n, time: 15000n });
   world.mob("zombie", world.position.offset(3, 0, 0));
   world.client.write("update_time", { age: 25000n, time: 1000n });
   await world.until(() => world.output.includes("Keep the gate closed"));
@@ -322,6 +323,27 @@ test("Alex closes its own gate at dusk, opens it at dawn and walks out of a roof
   await world.until(() => world.messages.some(m => m.includes("arrived home")));
   assert.ok(world.position.z >= 11);
   assert.doesNotMatch(world.output, /NO_PATH/);
+});
+
+test("a daytime thunderstorm brings Alex home and ordinary rain allows work again", async t => {
+  const world = await startWorld(t);
+  world.command("pause");
+  await world.until(() => world.messages.some(m => m.includes("[alex] paused")));
+  world.command("tick");
+  await world.until(() => world.output.includes("set_waypoint=OK"));
+  const home = world.position.clone();
+  world.teleport(home.offset(10, 0, 0));
+  await world.until(() => world.position.distanceTo(home) >= 9);
+  world.client.write("game_state_change", { reason: 7, gameMode: 1 });
+  world.client.write("game_state_change", { reason: 8, gameMode: 1 });
+  world.command("tick");
+  await world.until(() => world.output.includes("Storm shelter: return move_to=OK"), 12000);
+  assert.ok(world.position.distanceTo(home) < 4);
+  world.command("why");
+  await world.until(() => world.messages.some(m => m.includes("Thunderstorm.")));
+  world.client.write("game_state_change", { reason: 8, gameMode: 0 });
+  world.command("tick");
+  await world.until(() => world.output.includes("Scout sector 1 survey=OK"), 16000);
 });
 
 test("when a hostile corners Alex it raises the equipped shield and drops it promptly on pause", async t => {

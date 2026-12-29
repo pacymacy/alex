@@ -68,6 +68,16 @@ export function isNight(bot) {
     time >= 13000 && time <= 23000;
 }
 
+// Start the walk home at sunset, about 50 seconds before tick 13000 at
+// normal server speed. This is separate from permission to use a bed.
+export function shelterReason(bot) {
+  if (!["overworld", "minecraft:overworld"].includes(bot.game?.dimension ?? "overworld")) return null;
+  if (isNight(bot)) return "Nightfall.";
+  if (bot.rainState * bot.thunderState > 0.9) return "Thunderstorm.";
+  if (bot.time?.timeOfDay >= 12000 && bot.time.timeOfDay < 13000) return "Sunset.";
+  return null;
+}
+
 export function isDark(bot) {
   const pos = bot.entity?.position;
   if (!pos) return false;

@@ -10,7 +10,7 @@ import { insideShelter, installGate, operateGate } from "./entrance.js";
 import { expandGarden, tendGarden, waitForHarvest } from "./garden.js";
 import { tendGrove } from "./grove.js";
 import { inventorySnapshot, needsProtection, nextEquipmentUpgrade } from "../minecraft/inventory.js";
-import { behindGate, findNearbyHostiles, isDark, isNight, needsEscape, routeThreat } from "../minecraft/survival.js";
+import { behindGate, findNearbyHostiles, isDark, shelterReason, needsEscape, routeThreat } from "../minecraft/survival.js";
 import { nearbyPlacement } from "../minecraft/placement.js";
 import { newDimension, point, dimensionOf } from "./memory.js";
 import { complete, pursue, isBlocked, cooldown } from "./objectives.js";
@@ -75,29 +75,31 @@ function safety(ctx) {
   if (state.safetyEnabled !== false && needsEscape(bot, threats)) {
     return select(ctx, "escape", "Escape", "Hostiles nearby.", plan("Get clear", { type: "flee_hostiles" }));
   }
-  if (cave && !underground && (isNight(bot) || threats.length)) {
+  const reason = shelterReason(bot);
+  if (cave && !underground && (reason || threats.length)) {
     const name = core ? "home_core" : "surface_entry_main";
     if (home && bot.entity.position.distanceTo(home) > 4) {
-      return select(ctx, "retreat", "Retreat underground", "Surface exposure.",
+      return select(ctx, "retreat", "Retreat underground", reason ?? "Surface exposure.",
         plan("Retreat to " + name, { type: "goto_waypoint", name, radius: 4, timeoutMs: 35000 }));
     }
   }
-  if (isNight(bot) && !underground) {
+  if (reason && !underground) {
+    const cover = reason === "Thunderstorm." ? "Storm shelter" : "Night shelter";
     const shelter = area.structures.find(s => s.id === "shelter" && s.status === "complete");
     const refuge = shelter ?? home;
     const inside = shelter && insideShelter(bot, shelter);
     const gate = operateGate(ctx, shelter, !inside);
-    if (gate) return select(ctx, "shelter_night", "Take cover", "Nightfall.", gate);
+    if (gate) return select(ctx, "shelter_night", "Take cover", reason, gate);
     const rest = inside && bedtime(ctx, shelter);
     if (rest) return select(ctx, "sleep", "Sleep at home", "Safe inside and alone in the Overworld.", rest);
     if (refuge && (shelter ? !inside : bot.entity.position.distanceTo(refuge) > 6) && !isBlocked(area, refuge)) {
-      return select(ctx, "shelter_night", "Take cover", "Nightfall.", travel("Night shelter: return", refuge, shelter ? 0 : 3));
+      return select(ctx, "shelter_night", "Take cover", reason, travel(cover + ": return", refuge, shelter ? 0 : 3));
     }
     const lighting = inv.items.torch && isDark(bot) && Date.now() - (area.lastLightAt ?? 0) > 30000;
     const craft = !inv.items.torch && shop.count("stick") && shop.has(["coal", "charcoal"]);
-    return select(ctx, "shelter_night", "Take cover", "Nightfall.", lighting
-      ? plan("Night shelter: light the perimeter", { type: "place_block", block: "torch" })
-      : craft ? shop.make("torch") : plan("Night shelter: hold position", { type: "wait", ms: 500 }));
+    return select(ctx, "shelter_night", "Take cover", reason, lighting
+      ? plan(cover + ": light the perimeter", { type: "place_block", block: "torch" })
+      : craft ? shop.make("torch") : plan(cover + ": hold position", { type: "wait", ms: 500 }));
   }
   return threats.length ? null : recuperate(ctx);
 }
@@ -173,7 +175,7 @@ function chooseProject(ctx) {
       return goHome(ctx, "Surface trip time limit.");
     }
   } else area.surfaceSince = null;
-  const garden = !(cave && underground && isNight(bot)) && tendGarden(ctx);
+  const garden = !(cave && underground && shelterReason(bot)) && tendGarden(ctx);
   if (garden) return choose("garden", "Grow food", "Maintain a renewable food supply.", garden);
   if (!cave && bot.food > 8) {
     const tree = tendGrove(ctx);
@@ -346,7 +348,7 @@ function chooseProject(ctx) {
     if (stone) return choose("markers", "Stock trail markers", "Mark surveyed routes with lights.", stone);
   }
 
-  if (cave && core && underground && inv.food < foodTarget && !isNight(bot) &&
+  if (cave && core && underground && inv.food < foodTarget && !shelterReason(bot) &&
       state.waypoints.surface_entry_main && Date.now() >= (area.nextForageAt ?? 0)) {
     area.nextForageAt = Date.now() + 180000;
     return choose("forage", "Restock food", "Visit the surface during daylight.",
@@ -411,11 +413,12 @@ export function buildAutonomyPlan(bot, state) {
     return rest;
   }
   const next = urgent ?? chooseProject(ctx);
-  if (!urgent && cave && core && underground && isNight(bot)) {
+  if (!urgent && cave && core && underground && shelterReason(bot)) {
     const action = next.actions[0];
     const target = action.position ?? action.table ?? (action.type === "goto_waypoint" ? waypoint(action.name) : action);
     if (target?.y > core.y + 2) {
-      const wait = plan("Stay below ground until daylight", { type: "wait", ms: 1000 });
+      const wait = plan(shelterReason(bot) === "Thunderstorm." ? "Stay below ground until the storm clears" :
+        "Stay below ground until daylight", { type: "wait", ms: 1000 });
       area.current.next = wait.summary;
       return { ...wait, objective: next.objective };
     }

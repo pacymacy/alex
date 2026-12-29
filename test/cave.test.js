@@ -87,5 +87,11 @@ test("Cave Dweller defers a surface supply trip at night and resumes in daylight
   assert.equal(night.actions[0].type, "wait");
   assert.match(night.summary, /daylight/);
   bot.time.timeOfDay = 5000;
+  bot.rainState = 1;
+  bot.thunderState = 1;
+  const storm = buildAutonomyPlan(bot, state);
+  assert.equal(storm.actions[0].type, "wait");
+  assert.match(storm.summary, /storm/);
+  bot.thunderState = 0;
   assert.equal(buildAutonomyPlan(bot, state).actions[0].block, "hay_block");
 });

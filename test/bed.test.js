@@ -47,6 +47,7 @@ test("bed use requires a known solo roster, an intact own bed, a closed gate and
     ({ bot }) => { bot.entities[12] = { id: 12, type: "player" }; },
     ({ bot }) => { bot.entities[12] = { name: "skeleton", position: new Vec3(10, 64, 0) }; },
     ({ bot }) => { bot.time.timeOfDay = 5000; },
+    ({ bot }) => { bot.time.timeOfDay = 12100; },
     ({ bot }) => { bot.entity.position.z = 2; },
     ({ bot }) => { bot.isSleeping = true; },
     ({ shelter }) => { delete shelter.bed; },

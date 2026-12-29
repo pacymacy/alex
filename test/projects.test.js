@@ -255,10 +255,12 @@ test("builds a working gate, lights routes and saves a kit it can actually retri
   assert.ok(area.milestones.kit);
   const hut = area.structures[0];
   assert.equal(hut.gate.open, true);
-  sim.bot.time.timeOfDay = 15000;
+  sim.bot.time.timeOfDay = 12000;
   assert.equal(sim.step().actions[0].type, "move_to");
+  assert.equal(area.current.why, "Sunset.");
   assert.equal(sim.step().actions[0].open, false);
   assert.equal(hut.gate.open, false);
+  sim.bot.time.timeOfDay = 15000;
   const count = area.stats.ok;
   assert.equal(sim.step().actions[0].type, "wait");
   assert.equal(area.stats.ok, count, "a night spent waiting is not another completed action");
