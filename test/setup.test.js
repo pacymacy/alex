@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, writeFile, rm, readFile, copyFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { loadConfig, validateConfig } from "../src/config.js";
+import { openMemory } from "../src/runtime/memory.js";
 
 async function setup(t) {
   const cwd = await mkdtemp(join(tmpdir(), "alex-config-"));
@@ -47,4 +48,24 @@ test("invalid addresses, impossible owners and malformed config fail clearly", a
   config.ownerUsername = "Owner";
   config.minecraft.host = "https://example.com";
   assert.throws(() => validateConfig(config), /hostname/);
+});
+
+test("journal exports only the selected world and keeps saved text inside the JSON block", async t => {
+  const { local, cwd } = await setup(t);
+  const config = { minecraft: { username: "Alex", host: "localhost", port: 23456 },
+    ownerUsername: "Owner", llm: { openai: { apiKey: "private-test-value" } } };
+  await writeFile(local, JSON.stringify(config));
+  const memory = await openMemory(config, join(cwd, "data"));
+  const label = "Map </script> and <ore> $&";
+  memory.area("overworld").current = { label };
+  memory.area("the_nether");
+  await memory.save();
+  const output = execFileSync(process.execPath, [resolve("scripts/journal.mjs")], { cwd, encoding: "utf8" });
+  assert.match(output, /journal\.html/);
+  const html = await readFile(join(cwd, "data/journal.html"), "utf8");
+  assert.doesNotMatch(html, /private-test-value|Map <\/script>|\/\*SNAPSHOT\*\//);
+  const payload = JSON.parse(html.match(/id="snapshot">([\s\S]*?)<\/script>/)[1]);
+  assert.equal(payload.data.dimensions.overworld.current.label, label);
+  assert.deepEqual(Object.keys(payload.data.dimensions), ["overworld", "the_nether"]);
+  assert.match(html, /default-src 'none'/);
 });

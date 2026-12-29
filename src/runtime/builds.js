@@ -57,8 +57,12 @@ export function inspectStructure(bot, structure) {
   const missing = [];
   for (const target of structure.blocks) {
     const block = bot.blockAt(asVec(target));
-    if (!block) unknown++;
-    else if (target.name && block.name === target.name) confirmed++;
+    if (!block) {
+      unknown++;
+      continue;
+    }
+    target.confirmed = Boolean(target.name && block.name === target.name);
+    if (target.confirmed) confirmed++;
     else if (isAir(block)) missing.push(target);
     else occupied++;
   }

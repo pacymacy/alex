@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+  <title>Alex · Field journal</title>
+  <style>/*STYLE*/</style>
+</head>
+<body>
+  <header>
+    <div class="wrap top">
+      <div class="brand">
+        <svg width="35" height="38" viewBox="0 0 36 40" aria-hidden="true">
+          <path fill="#f3bd56" d="M18 0 36 10 18 20 0 10Z"/>
+          <path fill="#da8348" d="M0 10 18 20V40L0 30Z"/>
+          <path fill="#ad5732" d="M18 20 36 10V30L18 40Z"/>
+          <path fill="#fdf5db" d="M9 10 18 5 27 10 18 15Z"/>
+        </svg>
+        <span>Alex</span><span class="slash">/</span><span>Field journal</span>
+      </div>
+      <nav aria-label="Journal sections">
+        <button data-tab="overview" aria-pressed="true">Overview</button>
+        <button data-tab="supplies" aria-pressed="false">Supplies</button>
+        <button data-tab="history" aria-pressed="false">Activity</button>
+      </nav>
+      <button id="open" class="open">Open memory</button>
+      <input id="file" type="file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="controls">
+      <label>World <select id="dimension"></select></label>
+      <span id="time"></span>
+    </div>
+    <p role="alert" id="error" hidden></p>
+    <section id="overview">
+      <div class="banner">
+        <div class="focus">
+          <div class="kicker">Current project</div>
+          <h1 id="goal"></h1>
+          <p id="reason"></p>
+          <div class="next" id="next"></div>
+        </div>
+        <svg id="landscape" viewBox="0 0 400 126" aria-hidden="true" shape-rendering="crispEdges">
+          <defs>
+            <path id="pine" d="M-1 0H2V-5H6V-7H4V-10H2V-11H5V-13H3V-16H2V-18H0V-16H-2V-13H-4V-11H-1V-10H-3V-7H-5V-5H-1Z"/>
+            <g id="grove"><use href="#pine" x="0"/><use href="#pine" x="13" y="1"/><use href="#pine" x="23" y="-3"/><use href="#pine" x="34" y="-1"/></g>
+          </defs>
+          <path fill="#eece86" d="M289 12H310V17H315V22H320V41H315V46H310V51H289V46H284V41H279V22H284V17H289Z"/>
+          <path fill="#6c9889" d="M53 126V98H82V91H111V83H141V73H173V60H198V52H220V44H244V53H259V64H279V68H307V54H329V46H343V37H358V29H377V23H400V126Z"/>
+          <path fill="#386e61" d="M26 126V109H79V97H106V93H145V89H182V78H207V73H246V79H275V91H308V82H334V73H354V66H375V55H400V126Z"/>
+          <g fill="#28594f">
+            <use href="#grove" transform="translate(129 104) scale(1.6)"/>
+            <use href="#grove" transform="translate(193 103) scale(1.15)"/>
+            <use href="#grove" transform="translate(318 87) scale(2.15)"/>
+            <path d="M50 126V112H96V107H142V100H196V96H236V102H273V108H317V85H374V81H400V126Z"/>
+          </g>
+          <g fill="#133f37">
+            <use href="#grove" transform="translate(86 122) scale(2.8)"/>
+            <use href="#grove" transform="translate(190 125) scale(1.4)"/>
+            <use href="#grove" transform="translate(326 118) scale(2.2)"/>
+            <use href="#pine" transform="translate(378 114) scale(5.2)"/>
+            <path d="M0 126V115H145V110H204V119H294V115H326V106H400V126Z"/>
+          </g>
+        </svg>
+      </div>
+      <div id="metrics" class="metrics"></div>
+      <div class="layout">
+        <article class="map-card">
+          <div class="heading"><h2>World map</h2><span id="survey"></span></div>
+          <div id="map"></div>
+          <div class="map-readout" id="location" aria-live="polite"></div>
+          <div id="places" class="places"></div>
+        </article>
+        <div class="stack">
+          <article>
+            <div class="heading"><h2>Construction</h2><span id="build-count"></span></div>
+            <div id="builds"></div>
+          </article>
+          <article>
+            <div class="heading"><h2>Equipment</h2><span>Uses left</span></div>
+            <div id="gear"></div>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section id="supplies" hidden>
+      <div class="layout">
+        <article>
+          <div class="heading"><h2>Item ledger</h2><input id="filter" type="search" placeholder="Find an item" aria-label="Find an item"></div>
+          <div id="ledger"></div>
+        </article>
+        <div class="stack">
+          <article><h2>Stored supplies</h2><div id="chests"></div></article>
+          <article><h2>Tools in pack</h2><div id="tools"></div></article>
+          <article><h2>Garden</h2><div id="garden"></div></article>
+        </div>
+      </div>
+    </section>
+    <section id="history" hidden>
+      <div class="layout">
+        <article><h2>Recent projects</h2><div id="timeline"></div></article>
+        <div class="stack">
+          <article><h2>Milestones</h2><div id="milestones"></div></article>
+          <article><h2>Action outcomes</h2><div id="stats"></div></article>
+          <article><h2>Recorded failures</h2><div id="failures"></div></article>
+        </div>
+      </div>
+    </section>
+    <footer>Offline snapshot · Open a newer memory file to refresh. Inventory is shared across dimensions.</footer>
+  </main>
+  <script type="application/json" id="snapshot">/*SNAPSHOT*/</script>
+  <script>/*RENDER*/</script>
+</body>
+</html>

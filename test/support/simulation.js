@@ -147,7 +147,7 @@ export function simulation(inventory = {}, persona = "default") {
       }
       case "equip_gear":
         gain(action.item, -1);
-        equipped[action.slot] = { name: action.item, count: 1 };
+        equipped[action.slot] = { name: action.item, count: 1, maxDurability: data.itemsByName[action.item].maxDurability };
         break;
       case "wait":
         break;

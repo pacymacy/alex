@@ -17,7 +17,8 @@
     "test:integration": "node --test test/integration/*.test.js",
     "soak": "node scripts/soak.mjs",
     "setup": "node scripts/setup.mjs",
-    "doctor": "node scripts/doctor.mjs"
+    "doctor": "node scripts/doctor.mjs",
+    "journal": "node scripts/journal.mjs"
   },
   "dependencies": {
     "mineflayer": "^4.34.0",

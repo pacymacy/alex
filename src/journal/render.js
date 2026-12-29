@@ -1,0 +1,276 @@
+"use strict";
+
+const byId = id => document.getElementById(id);
+const readable = name => String(name || "—").replaceAll("_", " ");
+const format = name => readable(name).replace(/^./, c => c.toUpperCase());
+const date = ts => ts ? new Date(ts).toLocaleString(undefined, {
+  month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"
+}) : "Unrecorded";
+const coord = p => [p.x, p.y, p.z].map(Math.floor).join(", ");
+const sum = counts => Object.values(counts).reduce((a, b) => a + b, 0);
+const sorted = counts => Object.entries(counts).sort((a, b) => b[1] - a[1]);
+const empty = text => element("p", text, "meta");
+
+let snapshot;
+let ledger = [];
+
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function svg(tag, attributes = {}) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v);
+  return node;
+}
+
+function row(...cells) {
+  const line = element("div", undefined, "row");
+  for (const cell of cells) line.append(cell instanceof Node ? cell : element("span", cell));
+  return line;
+}
+
+function fill(id, rows, message = "Nothing recorded yet.") {
+  byId(id).replaceChildren(...(rows.length ? rows : [empty(message)]));
+}
+
+function metric(label, count, max, accent) {
+  const node = element("div", undefined, "metric");
+  node.append(element("span", label), element("strong", count == null ? "—" : count + (max ? " / " + max : "")));
+  const meter = element("div", undefined, "meter");
+  meter.style.setProperty("--accent", accent);
+  const fraction = max ? count / max : count > 0 ? 1 : 0;
+  for (let i = 0; i < 10; i++) meter.append(element("i", "", i < fraction * 10 ? "lit" : ""));
+  if (max) node.append(meter);
+  return node;
+}
+
+function renderMap(area, dimension, here) {
+  const places = [];
+  if (here) places.push({ ...here, label: "Alex", color: "#b5482a" });
+  for (const [name, wp] of Object.entries(snapshot.data.waypoints)) {
+    if (wp.dimension === dimension) places.push({ ...wp, label: format(name), color: "#214239" });
+  }
+  for (const build of area.structures) places.push({ ...build, color: "#2b7856" });
+  for (const station of [...area.stations, ...area.chests]) {
+    places.push({ ...station, label: format(station.name), color: "#b66b19" });
+  }
+  for (const plot of area.garden ?? []) places.push({ ...plot, label: format(plot.crop), color: "#648436" });
+  for (const p of area.resources.slice(0, 10)) places.push({ ...p, label: format(p.name), color: "#386d97" });
+  const sectors = Object.values(area.sectors ?? {});
+  byId("survey").textContent = sectors.length + " / 24 sectors mapped";
+  const points = [...places, ...sectors];
+  if (!points.length) {
+    fill("map", [], "No map data yet.");
+    byId("location").replaceChildren();
+    byId("places").replaceChildren();
+    return;
+  }
+  const map = svg("svg", { viewBox: "0 0 572 320", role: "img", "aria-label": "Recorded block positions, north up" });
+  const xs = points.map(p => p.x);
+  const zs = points.map(p => p.z);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cz = (Math.min(...zs) + Math.max(...zs)) / 2;
+  const scale = Math.min(20, 485 / Math.max(1, Math.max(...xs) - Math.min(...xs)),
+    248 / Math.max(1, Math.max(...zs) - Math.min(...zs)));
+  const x = p => 286 + (p.x - cx) * scale;
+  const y = p => 160 + (p.z - cz) * scale;
+  const step = 2 ** Math.ceil(Math.log2(23 / scale));
+  function line(x1, y1, x2, y2, stroke) {
+    map.append(svg("line", { x1, y1, x2, y2, stroke }));
+  }
+  function text(str, tx, ty) {
+    const label = svg("text", { x: tx, y: ty });
+    label.textContent = str;
+    map.append(label);
+  }
+  for (let i = -14; i <= 14; i++) {
+    const xv = (Math.round(cx / step) + i) * step;
+    const zv = (Math.round(cz / step) + i) * step;
+    const xx = x({ x: xv });
+    const yy = y({ z: zv });
+    line(xx, 0, xx, 320, xv === 0 ? "#a5bba8" : "#d9e3d6");
+    line(0, yy, 572, yy, zv === 0 ? "#a5bba8" : "#d9e3d6");
+    if (i % 3 === 0 && xx > 20 && xx < 545) text(xv, xx + 2, 312);
+    if (i % 3 === 0 && yy > 12 && yy < 294) text(zv, 7, yy - 3);
+  }
+  for (const sector of sectors) {
+    map.append(svg("circle", { cx: x(sector), cy: y(sector), r: Math.max(5, scale * 8), fill: "#88b186", opacity: 0.18 }));
+    map.append(svg("circle", { cx: x(sector), cy: y(sector), r: 2, fill: "#7b9a7b" }));
+  }
+  map.append(svg("path", { d: "M544 16L537 33L544 29L551 33Z", fill: "#244a40" }));
+  text("N", 541, 46);
+  const ring = svg("circle", { r: 12, stroke: "#224638", "stroke-width": 1.8, fill: "none", "pointer-events": "none" });
+  const chips = [];
+  function select(index) {
+    const p = places[index];
+    ring.setAttribute("cx", x(p));
+    ring.setAttribute("cy", y(p));
+    byId("location").replaceChildren(element("strong", p.label), element("code", "X, Y, Z   " + coord(p)));
+    chips.forEach((chip, i) => chip.setAttribute("aria-pressed", i === index));
+  }
+  places.forEach((p, index) => {
+    const dot = svg("rect", { x: x(p) - 6, y: y(p) - 6, width: 12, height: 12,
+      fill: p.color, stroke: "white", "stroke-width": 1.5, rx: 2, "data-index": index });
+    const title = svg("title");
+    title.textContent = p.label + " · " + coord(p);
+    dot.append(title);
+    dot.addEventListener("click", () => select(index));
+    map.append(dot);
+    const chip = element("button", p.label);
+    chip.style.setProperty("--dot", p.color);
+    chip.addEventListener("click", () => select(index));
+    chips.push(chip);
+  });
+  map.append(ring);
+  byId("map").replaceChildren(map);
+  byId("places").replaceChildren(...chips);
+  if (places.length) select(0);
+  else byId("location").replaceChildren(empty("Surveyed terrain"));
+}
+
+function model(build) {
+  const art = svg("svg", { viewBox: "-56 -60 112 106", "aria-hidden": true });
+  const blocks = [...build.blocks].sort((a, b) => (a.y - b.y) || (a.z + a.x - b.z - b.x));
+  for (const block of blocks) {
+    const x = (block.x - build.x - (block.z - build.z)) * 10;
+    const y = (block.x - build.x + block.z - build.z) * 5 - (block.y - build.y) * 10 + 11;
+    const group = svg("g", { transform: "translate(" + x + " " + y + ")",
+      opacity: (block.confirmed ?? (build.status === "complete")) ? 1 : 0.18 });
+    const faces = block.name === "torch" ? ["#ffcf52", "#d78029", "#985024"] :
+      block.name?.endsWith("planks") ? ["#ebca8b", "#c89257", "#905e37"] : ["#b2c2b5", "#879a91", "#556f66"];
+    group.append(
+      svg("path", { d: "M0 -10L10 -5L0 0L-10 -5Z", fill: faces[0], stroke: "#52665a", "stroke-width": 0.4 }),
+      svg("path", { d: "M0 0L-10 -5V5L0 10Z", fill: faces[1], stroke: "#52665a", "stroke-width": 0.4 }),
+      svg("path", { d: "M0 0L10 -5V5L0 10Z", fill: faces[2], stroke: "#52665a", "stroke-width": 0.4 })
+    );
+    art.append(group);
+  }
+  return art;
+}
+
+function renderBuilds(builds) {
+  const completed = builds.filter(build => build.status === "complete").length;
+  byId("build-count").textContent = completed + " complete";
+  fill("builds", builds.map(build => {
+    const project = element("div", undefined, "project");
+    const info = element("div");
+    const bar = element("progress");
+    bar.max = build.blocks.length;
+    bar.value = build.confirmed;
+    bar.setAttribute("aria-label", build.label);
+    info.append(element("strong", build.label), bar,
+      element("span", build.confirmed + " / " + bar.max + " blocks · " + format(build.status), "meta"),
+      element("code", coord(build)));
+    project.append(model(build), info);
+    return project;
+  }), "No blueprints recorded yet.");
+}
+
+function renderLedger() {
+  const search = byId("filter").value.trim().toLowerCase().replaceAll("_", " ");
+  const table = element("table");
+  const heading = element("tr");
+  for (const text of ["Item", "Pack", "Chests", "Total"]) heading.append(element("th", text));
+  table.append(heading);
+  const rows = ledger.filter(([item]) => format(item).toLowerCase().includes(search));
+  for (const [item, carried, stored] of rows) {
+    const tr = element("tr");
+    for (const value of [format(item), carried, stored, carried + stored]) tr.append(element("td", value));
+    table.append(tr);
+  }
+  fill("ledger", rows.length ? [table] : [], "No matching items.");
+}
+
+function render() {
+  const dimension = byId("dimension").value;
+  const data = snapshot.data;
+  const area = data.dimensions[dimension];
+  const here = data.location?.snapshot?.dimension === dimension ? data.location.snapshot : null;
+  const inv = data.inventory?.snapshot ?? { items: {}, equipment: {}, tools: [] };
+  const stats = area.stats ?? {};
+  const goal = area.current;
+  byId("time").textContent = (snapshot.demo ? "Demo · " : "") + "Saved " + date(snapshot.at);
+  byId("goal").textContent = goal ? readable(goal.label) : "No project selected";
+  byId("reason").textContent = goal?.why ?? "Alex will choose a project when autonomy is active.";
+  byId("next").textContent = goal?.next ? readable(goal.next) : "Waiting for a decision";
+  byId("metrics").replaceChildren(
+    metric("Health", here?.health, 20, "#cb6046"),
+    metric("Hunger", here?.food, 20, "#d7982f"),
+    metric("Free slots", inv.free, 36, "#448567"),
+    metric("Actions done", stats.ok ?? 0),
+    metric("Deaths", data.deaths)
+  );
+  renderMap(area, dimension, here);
+  renderBuilds(area.structures);
+  fill("gear", Object.entries(inv.equipment).map(([slot, item]) =>
+    row(format(slot), element("strong", item ? format(item.name) : "Empty"), element("small", item?.uses ?? "—"))));
+  fill("tools", inv.tools.map(item => row(format(item.name), item.uses + " uses")));
+  const stored = {};
+  fill("chests", area.chests.map(chest => {
+    const detail = element("div", undefined, "detail");
+    detail.append(element("strong", "Chest · " + coord(chest)), element("p", "Last checked " + date(chest.checkedAt), "meta"));
+    for (const [item, count] of sorted(chest.items)) {
+      stored[item] = (stored[item] ?? 0) + count;
+      detail.append(row(format(item), count));
+    }
+    if (!sum(chest.items)) detail.append(empty(chest.checkedAt ? "Empty" : "Unchecked"));
+    return detail;
+  }), "Alex has no recorded chests here.");
+  ledger = [...new Set([...Object.keys(inv.items), ...Object.keys(stored)])].sort()
+    .map(item => [item, inv.items[item] ?? 0, stored[item] ?? 0]);
+  renderLedger();
+  fill("garden", (area.garden ?? []).map(p => row(format(p.crop) + " · " + coord(p), format(p.status))));
+  fill("timeline", area.history.map(entry => {
+    const card = element("div", undefined, "detail");
+    card.append(element("strong", readable(entry.label) + " · " + format(entry.status)), element("p", entry.why),
+      empty(date(entry.endedAt) + " · " + entry.steps + " steps · " + entry.failures + " failures"));
+    return card;
+  }));
+  fill("milestones", Object.values(area.milestones).sort((a, b) => b.at - a.at).map(m => row(readable(m.label), date(m.at))));
+  fill("stats", sorted(stats.actions ?? {}).map(([k, v]) => row(format(k), v)));
+  fill("failures", sorted(stats.reasons ?? {}).map(([k, v]) => row(format(k.toLowerCase()), v)), "No failures recorded.");
+}
+
+function load(value) {
+  const dims = Object.keys(value.data.dimensions);
+  if (value.data.version !== 1 || !dims.length) throw new Error("Missing session data");
+  snapshot = value;
+  byId("dimension").replaceChildren(...dims.map(d => {
+    const option = element("option", format(d.replace("minecraft:", "")));
+    option.value = d;
+    return option;
+  }));
+  const last = value.data.location?.snapshot?.dimension;
+  byId("dimension").value = dims.includes(last) ? last : dims[0];
+  render();
+  byId("error").hidden = true;
+}
+
+document.querySelectorAll("nav button").forEach(button => button.addEventListener("click", () => {
+  for (const tab of document.querySelectorAll("nav button")) {
+    const active = tab === button;
+    tab.setAttribute("aria-pressed", active);
+    byId(tab.dataset.tab).hidden = !active;
+  }
+}));
+byId("dimension").addEventListener("change", render);
+byId("filter").addEventListener("input", renderLedger);
+byId("open").addEventListener("click", () => byId("file").click());
+byId("file").addEventListener("change", async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const previous = snapshot;
+  try {
+    load({ data: JSON.parse(await file.text()), at: file.lastModified });
+  } catch {
+    load(previous);
+    byId("error").textContent = "Could not read that file. Choose an Alex world memory JSON file.";
+    byId("error").hidden = false;
+  }
+  event.target.value = "";
+});
+load(JSON.parse(byId("snapshot").textContent));
