@@ -1,0 +1,89 @@
+# Operating Alex
+
+## First run
+
+Install Node 22 or 24, then run `npm ci` and `npm run setup` from the repository root. Edit only `config/config.local.json`. The template is tracked. Local config files ending in `.local.json`, world memories and generated journals are ignored by Git.
+
+A minimal local config for a trusted, isolated server looks like this.
+
+```json
+{
+  "ownerUsername": "YourGameName",
+  "worldId": "my-test-world",
+  "minecraft": {
+    "host": "127.0.0.1",
+    "port": 25565,
+    "username": "alex_bot",
+    "auth": "offline",
+    "version": ""
+  },
+  "llm": { "enabled": false }
+}
+```
+
+Set your actual name, world ID and port. Singleplayer **Open to LAN** displays its port in chat. The host can use `127.0.0.1` when running Alex on the same machine. A server with online authentication requires `"auth": "microsoft"` and a separate account that can join the world. Server rules, allowlists and maximum player counts still apply.
+
+Run `npm run doctor` to validate settings, the data directory and any existing world record. Then run `npm start`. To use another file, append `-- config/second.local.json` to either command. The same applies to `npm run journal`. For live viewing use `npm run journal -- --live config/second.local.json`.
+
+A good first world has accessible trees, stone and a safe food source near spawn. Alex does best with a clear, flat building site. Start in daylight and use a separate test save. Terrain edits are real. There is no undo command or general player-claim detection.
+
+## How a decision works
+
+1. Alex observes the current dimension, position, gear, food and known work sites. The safety loop can interrupt an active action if a nearby threat demands it.
+2. The local planner picks a project from current needs. It can change priorities when supplies, danger or daylight change. A pending furnace batch permits other work between checks.
+3. Alex chooses a small concrete action. A missing tool can turn a mining objective into a wood, stick or crafting-table task. A stored item can replace a gathering trip.
+4. The executor checks results, records failures and stops dependent steps if a prerequisite fails. Unreachable sites cool down. When many targets fail from one spot, Alex slows its retries.
+5. The next decision considers actual inventory and observed blocks again. Unfinished construction uses the saved blueprint. Unexpected occupied cells are marked obstructed.
+
+`!alex why` describes the current project. `!alex stats` shows completed and failed actions. Successful waits are tracked separately. A milestone means Alex met a condition at least once. Equipment and inventory listings describe what it has now.
+
+### Default and Cave Dweller
+
+The default policy establishes a surface camp and explores three rings of eight sectors, up to 36 blocks from home. Sectors become eligible for another visit after ten minutes. The planner tries to return toward base beyond 55 blocks. A resource trip can extend beyond a survey ring. Completion of a project does not guarantee every other prerequisite is available.
+
+Cave Dweller packs wood, attempts a staircase toward `undergroundBaseDepthTarget`, records `surface_entry_main` and `home_core`, and works on supplies and two mine branches. It limits surface visits using `maxSurfaceMinutesPerTrip`. The depth threshold is a Y coordinate. It can misclassify exposed low terrain or a high cave. It needs a traversable route and suitable material for the next stair.
+
+Use `!alex persona list`, `!alex persona stage`, `!alex persona lock` and `!alex persona unlock` to inspect or restrict hot swapping. The selected persona and lock are remembered per world. The template retains some legacy personality weights for compatibility. Current decision rules use the depth, surface trip limit and supply thresholds.
+
+### Requests and control
+
+- `!alex stock <item> <count>` switches to automatic play and sets a single local supply target for this dimension. It replaces any previous request. Use `!alex stock list` for names and `!alex stock cancel` to clear it. Counts include the pack and last observed chest contents. On completion the target is recorded once. Subsequent projects may consume those items.
+- `!alex auto off` disables the local project selector. It does not activate a model. `!alex auto on` enables the selector while preserving the current mode. `!alex mode auto` enables local projects and switches back from manual mode.
+- `!alex pause` or `!alex stop` interrupts movement and suspends the normal loop, including automatic escape while idle. Owner actions and `!alex tick` are still possible. `!alex resume` restarts normal decisions. Pausing in dangerous terrain can be fatal.
+- `!alex safety off` disables the independent survival reactions. Leave it on during unattended sessions. Individual actions still check their own prerequisites and safety limits.
+- `!alex wp list`, `!alex wp info <name>` and `!alex wp del <name>` manage points. Waypoint names are normalized to 24 characters. A point cannot be followed across dimensions.
+- Controls use the configured Minecraft username. Keep `privateReplies` enabled to avoid broadcasting coordinates. Chat plugins can change the message format. If the server blocks whispers, use a trusted world before enabling public replies.
+- The process exits on disconnect. Restart it once the server is available. The project selector recovers from its save and the new inventory. Pause, safety toggles and model instructions are session controls.
+
+## World memory
+
+Alex derives `data/worlds/<id>.json` from its username and either `worldId` or the server host and port. Use a distinct ID for each LAN save. Reusing an ID on a different world can send Alex to unrelated coordinates. Run one writing bot per world record.
+
+Each dimension tracks its own structures, stations, single chests, resources, garden, recent death, milestones, retry state and last 30 projects. Inventory and the death counter are shared across dimensions. A chest count can go stale between visits. A missing block in an unloaded chunk does not erase the entry. A known chest that has merged into a double chest is refused. Ownership is inferred from confirmed placement at a coordinate. A replacement of the same block type in exactly the same spot may be indistinguishable.
+
+Updates use a temporary file followed by a rename. Back up the entire `data/worlds` directory before moving machines. A corrupt file is left in place, and startup reports the path. Close Alex, save a copy elsewhere and restore a valid backup or move the file aside to start fresh. The first new record imports a legacy `data/waypoints.json` once if present. Verify old coordinates before running near an existing base.
+
+Static journals are local snapshots. Their **Open memory** button reads a file in the browser. The optional live reader listens only on a random port on `127.0.0.1`, has no commands and serves the selected world's snapshot. Stop it with Ctrl+C. A saved time that stops advancing can mean Alex is paused, disconnected or has no new observations. Do not share the page or JSON if the coordinates are private.
+
+## Optional model planning
+
+Automatic projects and supply requests need no API key. Use `!alex goal <task>` for a free-form instruction when a provider is configured, or select `!alex mode manual` to use `initialGoal`. Model planning uses a restricted action vocabulary. A model can still make poor decisions and can change terrain or send public text in game.
+
+Configure the desired providers under `llm.providerOrder`. The template supports OpenRouter, Gemini and OpenAI with compatible chat-completion endpoints. Set `OPENROUTER_API_KEY`, `GEMINI_API_KEY` or `OPENAI_API_KEY` in the process environment or replace the matching placeholder in your ignored local config. A generic `LLM_API_KEY` is used only with a single configured provider. No dotenv loader is required or included. Use only endpoints you trust with the key and observation.
+
+Manual requests send the task, bot and nearby player names and positions, known waypoints, nearby terrain and creatures, inventory, some stored supplies, project state and recent results. Public chat is excluded unless `llm.includeChat` is true. Whispers are excluded from chat history. Commands that set a free-form goal intentionally send the goal text. Keep private information out of goals.
+
+A failed request or unusable plan can fall through to the next provider. The default `maxRequestsPerHour` is 60 total attempts per running process, including retries. The default `minIntervalMs` is 10000 between automatic planning ticks. Forced ticks still count toward the budget. The limit resets on process restart and is not a spending cap. Set `llm.enabled` to false to disable all model calls.
+
+## Common issues
+
+| Symptom | Check |
+| --- | --- |
+| Missing config or owner error | Run setup, edit the local file and choose different owner and bot names. |
+| Cannot join | Verify the port after opening LAN, login mode, allowlist and matching game version. |
+| No reply | Confirm the owner name and whisper support. Check the console for a spawn message. |
+| No project activity | Inspect `!alex status` and `!alex why`. Try `!alex resume` and `!alex mode auto`. Night, hostile mobs and blocked paths can delay work. |
+| No suitable site | A lit shelter needs clear space, solid ground and usable approaches near home. Automatic pathfinding cannot break arbitrary obstacles. |
+| Stale supplies | Check the chest's last observation in the journal. Make sure its lid is clear and it is a single chest. |
+| Frequent travel failures | Inspect the route in game. Alex deliberately avoids unsupported drops, parkour, unsafe digging and automatic scaffolding. |
+| Model cooldown | Check `!alex stats`, provider settings and the request budget. Local mode works independently. |

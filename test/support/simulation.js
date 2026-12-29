@@ -52,7 +52,7 @@ export function simulation(inventory = {}, persona = "default") {
       },
       slots: equipped
     },
-    getEquipmentDestSlot: key => key, health: 20, food: 20,
+    getEquipmentDestSlot: slot => slot, health: 20, food: 20,
     blockAt, findBlocks({ matching, maxDistance, count }) {
       return [...blocks.values()].filter(b => [matching].flat().includes(b.type) &&
         b.position.distanceTo(bot.entity.position) <= maxDistance)
@@ -75,7 +75,7 @@ export function simulation(inventory = {}, persona = "default") {
     for (const recipe of recipes) {
       const times = Math.ceil(action.count / recipe.result.count);
       const cost = {};
-      for (const id of (recipe.inShape?.flat() ?? recipe.ingredients).filter(id => id != null)) {
+      for (const id of (recipe.inShape?.flat() ?? recipe.ingredients).filter(value => value != null)) {
         const name = data.items[id].name;
         cost[name] = (cost[name] ?? 0) + times;
       }

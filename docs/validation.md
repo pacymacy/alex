@@ -1,0 +1,44 @@
+# Development and validation
+
+## Reproduce the checks
+
+Use a clean checkout, Node 22 or newer and `npm ci`. Run commands at the repository root. Tests use disposable directories, a synthetic bot identity and loopback ports. No Minecraft credentials or model keys are needed.
+
+| Command | Coverage |
+| --- | --- |
+| `npm run check` | Parse every JavaScript file under `src`, `scripts` and `test`. |
+| `npm run scan:secrets` | Check tracked text for several common model API key patterns. This is a limited heuristic. |
+| `npm run test:scenarios` | Run the seven original deterministic gameplay scenarios with their updated prerequisites. |
+| `npm test` | Run the scenarios plus Node tests for decisions, storage, memory, setup, survival and provider behavior. |
+| `npm run test:integration` | Join a scripted Minecraft Java 1.20.4 protocol server as a real Mineflayer client and test the optional journal reader. Requires local socket and subprocess permissions. |
+| `npm run verify` | Run the syntax, secret, scenario, unit and integration checks and build the demo journal. |
+| `npm run soak -- 14 --challenge --snapshot` | Run for 14 real minutes with scripted disturbances and export the final test memory. The first disturbance is at minute eight. |
+| `npm run journal -- --demo` | Generate an offline report from the fast simulation. Open a saved `data/soak-memory.json` with its file picker to examine the protocol run. |
+
+## What the tests establish
+
+The fast simulation feeds world changes back into the real planner. It accounts for Minecraft recipe costs using `minecraft-data` and verifies progress from an empty inventory to a workshop, lit shelter, armor, food and diamond pickaxe in a resource-rich world. Separate cases exercise obstacles, depleted equipment, cooldowns, inventory loss and returning to a saved project. Movement, elapsed time and drops are simplified.
+
+The loopback fixture runs the actual CLI in a child process. The client must spawn, observe blocks and mobs, choose targets, pathfind, dig, place, equip, use inventory windows, answer owner commands and save state. The fixture accepts predicted inventory clicks, provides drops, supplies smelting results and sends deliberate changes in time, hunger, mobs or blocks. A dedicated test closes the shelter gate, places a zombie outside, removes it and requires Alex to walk back out.
+
+The duration test prints a JSON report every minute and at shutdown. The process fails on unexpected exit or an unresponsive action loop. Look at `stats.ok`, `stats.failed`, `stats.reasons`, the chest and equipment records, milestones and repair counts. Successful waits are excluded from `stats.ok`. Console action counts include sampled waits. A zero exit code alone says nothing about whether a particular project finished.
+
+The challenge removes a shelter block, switches to night, introduces a zombie, pauses and resumes work, adds a surplus stack and restores nearby resources. It repeats that cycle at 90-second intervals between events. Longer runs also request a torch stockpile and remove selected pack items to exercise recovery. That loss is separate from the respawn integration test.
+
+These fixtures do not model full vanilla server rules, terrain generation, mob AI, combat damage, claim plugins, authentication or real network lag. No successful test guarantees survival on a particular seed. Provider tests use stubbed requests and do not assess the quality of a live model.
+
+## Where to change behavior
+
+| Module | Responsibility |
+| --- | --- |
+| `src/index.js`, `src/runtime/session.js` | Startup, shutdown, event handling, interruption and serialized decisions |
+| `src/runtime/autonomy.js`, `objectives.js` | Project priority, completion, result tracking and retry limits |
+| `src/runtime/production.js`, `storage.js`, `stock.js` | Recipe dependencies, withdrawal, stockpiling and recovery supplies |
+| `src/runtime/resources.js`, `builds.js`, `entrance.js`, `garden.js`, `recovery.js` | Surveying, construction, crops, safe return and recovery plans |
+| `src/minecraft/` | Mineflayer actions, observations, movement constraints and server-side result checks |
+| `src/runtime/memory.js`, `waypoints.js` | World identity, validation, migration and ordered atomic writes |
+| `src/runtime/commands.js`, `src/llm/` | Owner controls and optional model planning |
+| `src/journal/` | Shared local report, offline renderer and optional read-only live reader |
+| `test/support/` | Simulation and protocol fixtures |
+
+Add a planning case for each new objective and a protocol test for new server interactions. Prefer a postcondition that can be observed through the client. A recipe proposal, attempted transfer or completed navigation alone does not establish that an item changed hands.

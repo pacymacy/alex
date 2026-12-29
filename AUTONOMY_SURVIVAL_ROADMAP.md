@@ -1,9 +1,16 @@
 # Alex Agent: Autonomy + Survival Roadmap
 
-Status: Draft v1  
-Scope: Long-horizon, high-cost, high-capability roadmap focused on autonomous survival gameplay in Minecraft Java.
+This is the original long-term design proposal. Its milestones include ideas beyond the current implementation. The [README](README.md) describes available behavior, the [operator guide](docs/guide.md) explains settings and the [validation notes](docs/validation.md) distinguish simulations from client tests.
 
-## Implementation Status (Live)
+## Implemented since the initial draft
+
+- Local project selection, prerequisites, milestone history and retries based on actual outcomes.
+- World and dimension memory for equipment, chest inventories, garden plots, death sites and structure blueprints.
+- A lit field shelter, gate operation, repairs, route markers, basic farming and a recovery kit.
+- Private owner queries, one-time stock targets, offline reports and an optional local live journal.
+- Deterministic scenarios, resource-cost simulations and an isolated Minecraft protocol test fixture.
+
+## Original implementation checklist
 
 Legend: `[x] implemented`, `[ ] planned`, `[~] partial`
 

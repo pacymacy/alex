@@ -102,9 +102,9 @@ export async function openMemory(config, directory = "data") {
     if (error.code !== "ENOENT") {
       throw new Error(`Cannot read ${file}. Repair or move it before restarting. ${error.message}`);
     }
-    const existing = await fs.readdir(path.dirname(file)).catch(error => {
-      if (error.code === "ENOENT") return [];
-      throw error;
+    const existing = await fs.readdir(path.dirname(file)).catch(readError => {
+      if (readError.code === "ENOENT") return [];
+      throw readError;
     });
     const firstWorld = !existing.some(name => name.endsWith(".json"));
     const waypoints = firstWorld ? await loadWaypoints(path.join(directory, "waypoints.json")) : {};

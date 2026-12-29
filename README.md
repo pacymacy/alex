@@ -1,108 +1,91 @@
-# alex
+# Alex
 
-Minecraft Java bot starter that uses an LLM API to plan actions while you watch in-game.
+Alex is a Minecraft Java survival bot built with [Mineflayer](https://github.com/PrismarineJS/mineflayer). Give it a world and Alex chooses projects, gathers supplies, builds a base and revisits unfinished work. **Autonomous play runs locally without a model key.**
 
-Use one tracked template and one local file:
-- tracked: `config/config.example.json`
-- local (ignored): `config/config.local.json`
+Ask `!alex why` in game to see the current project, the reason for choosing it and the next step. Try `!alex stock torch 32` to give Alex a specific supply target. It returns to its own plans when the target is met.
 
-The bot checks configured providers in order and uses the first one with a valid key.
-If the current provider fails, it falls back to the next one automatically.
+![Alex field journal demo showing a project, mapped resources, a shelter, trail lights and equipped armor](docs/journal.png)
 
-## Setup
+## Try it without a server
 
-1. Install Node.js 18+ (`20 LTS` recommended).
-2. Create local config:
-   - macOS/Linux: `cp config/config.example.json config/config.local.json`
-   - PowerShell: `Copy-Item config/config.example.json config/config.local.json`
-3. Edit `config/config.local.json`:
-   - Set `ownerUsername`.
-   - Set `minecraft.host` / `minecraft.port` / `minecraft.version` / `minecraft.auth`.
-   - Set `autonomy.enabled`, `autonomy.goalMode`, and `autonomy.personality.active`.
-   - In `llm.providerOrder`, keep your preferred API order.
-   - Add your real key(s) under `llm.openrouter.apiKey`, `llm.gemini.apiKey`, or `llm.openai.apiKey`.
-4. Install deps: `npm install`
-5. Run: `npm start`
-6. Optional deterministic planner checks: `npm run test:scenarios`
+Use Node.js 22 or newer. The repository's `.nvmrc` selects Node 24.
 
-## Minecraft host and port
+```sh
+npm ci
+npm run journal -- --demo
+```
 
-- Singleplayer LAN:
-  - Open world to LAN.
-  - Use `minecraft.host = "127.0.0.1"`.
-  - Set `minecraft.port` to the LAN port shown in Minecraft chat.
-- Dedicated server:
-  - Use your server host/IP and configured port (often `25565`).
+Open `data/journal-demo.html` in your browser. The demo uses a simulated world and the same project selector as the bot. Click a map marker, look up items in **Supplies**, or explore **Activity** to see how Alex reached the current goal.
 
-## Secrets safety
+## Join a world
 
-- Real keys go only in `config/config.local.json` (gitignored).
-- Keep `config/config.example.json` with placeholders only.
-- Run `npm run scan:secrets` before commit.
+Use a private test world where you have permission to run bots and change the terrain. Alex actively mines, harvests and builds. Back up worlds you care about. It cannot reliably tell natural terrain from player construction.
 
-## Project layout
+1. Run `npm run setup` after installing dependencies. This creates `config/config.local.json` once and preserves existing edits.
+2. Set `ownerUsername` to your exact in-game name. Give the bot its own `minecraft.username`. Set `minecraft.host`, `minecraft.port` and `minecraft.auth`. A blank `minecraft.version` uses auto-detection.
+3. For an authenticated server, set `minecraft.auth` to `microsoft` and use the bot's own Minecraft account. Follow Mineflayer's sign-in instructions on the first run. Use `offline` **only on trusted, isolated servers**. Offline player names can be impersonated.
+4. For a changing LAN port, set a unique `worldId` for that save. Leave it empty for a stable server address. Use a new ID when resetting or replacing a world.
+5. Check the configuration and start Alex.
 
-- `config/config.example.json` unified config template
-- `config/config.local.json` local runtime config (ignored by git)
-- `data/waypoints.json` local waypoint memory (ignored by git)
-- `src/index.js` main runtime loop
-- `src/config.js` config loader and normalization
-- `src/llm/client.js` provider failover client (OpenRouter/Gemini/OpenAI compatible)
-- `src/llm/prompt.js` planner prompt
-- `src/minecraft/observe.js` world state snapshot
-- `src/minecraft/actions.js` action executor
-- `scripts/scan-secrets.mjs` quick tracked-file secret scanner
+```sh
+npm run doctor
+npm start
+```
 
-## In-game owner commands
+The doctor runs without joining a server or calling a model. Alex starts working as soon as it spawns. Use `!alex pause` to stop movement and automatic actions. Use `!alex resume` to continue or Ctrl+C in the terminal to save and disconnect.
 
-Use these from the owner username configured in `config/config.local.json`:
-- `!alex help`
-- `!alex pause`
-- `!alex resume`
-- `!alex goal <text>`
-- `!alex mission <text>`
-- `!alex auto on|off`
-- `!alex mode auto|manual`
-- `!alex persona`
-- `!alex persona list`
-- `!alex persona set <default|cave_dweller>`
-- `!alex persona stage`
-- `!alex persona lock|unlock`
-- `!alex wp set <name>`
-- `!alex wp goto <name>`
-- `!alex wp del <name>`
-- `!alex wp list`
-- `!alex safety on|off`
-- `!alex status`
-- `!alex tick`
+For a separate config file, use `npm start -- config/second.local.json`. The doctor and journal accept the same path.
 
-## Built-in behavior upgrades
+## What Alex does on its own
 
-- Safety loop before each LLM plan:
-  - auto-eat when hungry/weak and food exists
-  - panic flee when low health and hostiles are near
-  - clear low-value inventory overflow when slots are critically low
-  - run night shelter fallback (return home if known, otherwise place emergency torch)
-- Autonomy loop (when `autonomy.enabled=true` and mode is `auto`):
-  - sets home waypoint
-  - gathers wood
-  - crafts planks/sticks/tools/table/furnace/torches
-  - mines stone/coal
-  - patrols around home
-- Cave-dweller personality (stage CD-0 to CD-3 baseline):
-  - avoids surface at night
-  - retreats underground on surface threats
-  - prioritizes torch/coal/iron reserve and underground mining progression
-- Action execution now emits structured `reasonCode` values on failures (for example `NO_TOOL`, `NO_PATH`, `NO_DROP`, `NO_RECIPE`, `TIMEOUT`)
-- Action postconditions are enforced for `mine_block`, `craft_item`, `place_block`, `eat_food`, and `goto_waypoint`
-- Persistent waypoints:
-  - saved to `data/waypoints.json`
-  - usable from owner commands and LLM waypoint actions
-- LLM action support includes:
-  - `craft_item`
-  - `place_block`
-  - `eat_food`
-  - `flee_hostiles`
-  - `goto_waypoint`
-  - `set_waypoint`
-  - `delete_waypoint`
+- **Plans from the world.** Sets a home point, scans for exposed resources, checks what it already has and chooses a feasible next step. It can choose other work while ore smelts, defer a blocked target and revisit surveyed sectors.
+- **Looks after itself.** Checks hunger, hostiles, oxygen and lava. Interrupts risky work, avoids known threats along routes and tries to take cover at night. A safe, nearby death site can trigger a limited attempt to recover dropped items.
+- **Upgrades equipment.** Works from wood through stone and iron, equips armor and a shield, tracks tool durability and can make a diamond pickaxe when it finds accessible diamonds.
+- **Builds and repairs.** Places a crafting table, chest and furnace. On a suitable site it builds a lit 5 × 4 shelter, fits a gate and marks routes with trail lights. It checks each planned position and leaves unexpected blocks alone.
+- **Manages supplies.** Uses recorded single chests it placed, stores surplus, withdraws materials and tries to leave a spare stone pickaxe, eight torches and three bread at base. It can harvest ripe crops, replant and start plots near water.
+- **Remembers progress.** Saves positions, inventory, equipment, chest snapshots, workstations, gardens, individual building blocks, objectives, failures and milestones across restarts.
+
+These are capabilities with prerequisites. Terrain, food availability, pathfinding, server rules and combat still matter. Alex can get stuck or die. The local planner has a defined set of survival projects and a bounded exploration area. It does not complete the entire game.
+
+## Watch a session
+
+In a second terminal, run `npm run journal -- --live` and open the loopback address it prints on that machine. The read-only page checks the selected world's save every three seconds. Pausing the page leaves Alex running.
+
+Run `npm run journal` instead for a self-contained snapshot in `data/journal.html`. Use **Open memory** in that file to read a newer JSON save. Maps and chest contents reflect the last observation. Both HTML and JSON can reveal private base coordinates, so keep them local.
+
+## In-game controls
+
+Only the configured owner can issue commands. Use public chat or whisper the bot. Replies go to the owner privately by default. Some servers change the chat or whisper format.
+
+| Command | What it does |
+| --- | --- |
+| `!alex status`, `!alex why`, `!alex stats` | Check health, current intent, action results and model budget |
+| `!alex journal`, `!alex builds`, `!alex garden` | Inspect milestones, building progress, workstations and crops |
+| `!alex inv`, `!alex eq`, `!alex chests` | Check pack, gear wear and last observed chest contents |
+| `!alex find iron_ingot` | Look up carried, equipped and stored items or known block locations |
+| `!alex stock list`, `!alex stock bread 12` | List supported targets or set a one-time request for 1–64 items |
+| `!alex stock`, `!alex stock cancel` | Check or clear a request |
+| `!alex wp set camp`, `!alex wp goto camp` | Remember and revisit a point in the current dimension |
+| `!alex home`, `!alex come`, `!alex follow 15` | Go home, come to the visible owner or follow for up to 30 seconds |
+| `!alex persona set cave_dweller` | Switch to the underground progression policy |
+| `!alex persona set default` | Return to surface survival projects |
+| `!alex pause`, `!alex tick`, `!alex resume` | Stop work, allow one decision or resume the loop |
+| `!alex auto off`, `!alex mode auto` | Disable local projects or resume automatic play |
+| `!alex goal <task>` | Use an optional configured model for a free-form task |
+| `!alex save`, `!alex help` | Save now or list controls |
+
+Append a page number to a long listing, for example `!alex inv 2`. See the [operator guide](docs/guide.md) for mode behavior, privacy, migration and troubleshooting.
+
+## Development
+
+```sh
+npm run verify
+npm run soak -- 14 --challenge --snapshot
+```
+
+Verification runs syntax checks, a tracked-file secret scan, deterministic scenarios, unit tests, loopback integration tests and a journal demo build. The optional soak uses a real Mineflayer client against a scripted local Minecraft protocol fixture. No account or model is required. Read the [validation notes](docs/validation.md) for assumptions and results.
+
+- [Operator guide](docs/guide.md)
+- [Project structure and validation](docs/validation.md)
+- [Long-term design roadmap](AUTONOMY_SURVIVAL_ROADMAP.md)
+- [MIT license](LICENSE)

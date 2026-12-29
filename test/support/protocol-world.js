@@ -37,8 +37,8 @@ export function scriptedWorld(world) {
     world.slot(index, inventory[index]?.name, count);
   }
   function give(name, count = 1) {
-    let index = inventory.findIndex((i, slot) => slot >= 9 && slot < 45 && i?.name === name && i.count + count <= i.stackSize);
-    if (index < 0) index = inventory.findIndex((i, slot) => slot >= 9 && slot < 45 && !i);
+    let index = inventory.findIndex((i, indexInPack) => indexInPack >= 9 && indexInPack < 45 && i?.name === name && i.count + count <= i.stackSize);
+    if (index < 0) index = inventory.findIndex((i, indexInPack) => indexInPack >= 9 && indexInPack < 45 && !i);
     if (index < 0) return;
     slot(index, name, (inventory[index]?.count ?? 0) + count);
   }

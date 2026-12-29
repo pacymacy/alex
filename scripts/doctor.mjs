@@ -2,6 +2,8 @@ import { access, constants } from "node:fs/promises";
 import mineflayer from "mineflayer";
 import { loadConfig, validateConfig } from "../src/config.js";
 import { configuredProviders } from "../src/llm/client.js";
+import { worldPath } from "../src/runtime/memory.js";
+import { readSnapshot } from "../src/journal/server.js";
 
 try {
   const config = await loadConfig(process.argv[2]);
@@ -18,10 +20,21 @@ try {
     console.warn("This game version is outside Mineflayer's tested list. Try auto-detect.");
   }
   if (minecraft.auth === "offline") console.warn("Use offline mode only on a trusted server. Player names may be impersonated.");
-  if (config.autonomy.goalMode === "manual" || !config.autonomy.enabled) {
-    if (!providers.length || !llm.maxRequestsPerHour) console.warn("Manual model planning unavailable. Use !alex auto on and !alex mode auto for local projects.");
+  if (config.autonomy.goalMode === "manual") {
+    if (!providers.length || !llm.maxRequestsPerHour) console.warn("Manual model planning unavailable. Use !alex mode auto for local projects.");
+  } else if (!config.autonomy.enabled) {
+    console.warn("Projects are disabled. Use !alex auto on to start local planning.");
   }
   await access("data", constants.W_OK);
+  try {
+    const snapshot = await readSnapshot(worldPath(config));
+    console.log("Save file OK.", Object.keys(snapshot.data.dimensions).length, "dimensions recorded.");
+  } catch (error) {
+    if (error.code !== "ENOENT" && !error.message.includes("No saved session")) {
+      throw new Error("Cannot read world memory. Repair or move " + worldPath(config) + " before starting.");
+    }
+    console.log("A new world record will start on join.");
+  }
   console.log("Configuration OK. No connection or model request made.");
 } catch (error) {
   console.error("[doctor]", error.message);
