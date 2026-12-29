@@ -43,17 +43,53 @@ async function atomicWrite(file, json) {
   }
 }
 
-function validate(data) {
+const validPosition = pos => isRecord(pos) && [pos.x, pos.y, pos.z].every(Number.isFinite);
+const validName = name => typeof name === "string" && /^[a-z0-9_]{1,80}$/.test(name);
+const validCounts = counts => isRecord(counts) && Object.entries(counts).every(([name, count]) =>
+  validName(name) && Number.isSafeInteger(count) && count >= 0);
+
+function validStructure(structure) {
+  if (!validPosition(structure) || !validName(structure.id) || !Array.isArray(structure.blocks) ||
+      typeof structure.label !== "string" || !structure.blocks.length) return false;
+  const gate = structure.gate;
+  if (gate && (!validPosition(gate) || !validName(gate.name) || !gate.name.endsWith("_fence_gate"))) return false;
+  return structure.blocks.every(block => validPosition(block) && (block.name === null || validName(block.name)));
+}
+
+export function validateMemory(data) {
   if (data?.version !== 1 || !isRecord(data.dimensions) || !isRecord(data.waypoints)) {
     throw new Error("Unrecognized world memory format");
+  }
+  if (!Number.isSafeInteger(data.deaths) || data.deaths < 0 ||
+      (data.inventory && (!validCounts(data.inventory.snapshot?.items) ||
+        !Array.isArray(data.inventory.snapshot.tools) || !isRecord(data.inventory.snapshot.equipment))) ||
+      (data.location && !validPosition(data.location.snapshot))) {
+    throw new Error("Invalid inventory or location");
   }
   for (const area of Object.values(data.dimensions)) {
     if (!isRecord(area) || !isRecord(area.milestones) ||
         !["stations", "chests", "structures", "resources", "history", "blocked"].every(key => Array.isArray(area[key]))) {
       throw new Error("Invalid dimension record");
     }
+    if (!area.stations.every(s => validPosition(s) && ["crafting_table", "furnace"].includes(s.name)) ||
+        !area.chests.every(s => validPosition(s) && s.name === "chest" && validCounts(s.items)) ||
+        !area.structures.every(validStructure)) throw new Error("Invalid station, chest or structure");
+    if (!area.blocked.every(validPosition) || !area.resources.every(p => validPosition(p) && validName(p.name)) ||
+        (area.garden && (!Array.isArray(area.garden) || !area.garden.every(p =>
+          validPosition(p) && ["wheat", "carrots", "beetroots", "potatoes"].includes(p.crop)))) ||
+        (area.sectors && (!isRecord(area.sectors) || !Object.values(area.sectors).every(validPosition))) ||
+        (area.lastDeath && !validPosition(area.lastDeath)) || (area.anchor && !validPosition(area.anchor))) {
+      throw new Error("Invalid map or garden data");
+    }
+    if ((area.retries && !Array.isArray(area.retries)) ||
+        (area.current && !isRecord(area.current)) ||
+        (area.stats && (!isRecord(area.stats.actions) || !isRecord(area.stats.reasons))) ||
+        (area.stock && (!validName(area.stock.item) || !Number.isInteger(area.stock.count) ||
+          area.stock.count < 1 || area.stock.count > 64))) throw new Error("Invalid project data");
   }
-  data.waypoints = sanitizeWaypoints(data.waypoints);
+  const normalized = sanitizeWaypoints(data.waypoints);
+  if (Object.keys(normalized).length !== Object.keys(data.waypoints).length) throw new Error("Invalid waypoint data");
+  data.waypoints = normalized;
 }
 
 export async function openMemory(config, directory = "data") {
@@ -61,7 +97,7 @@ export async function openMemory(config, directory = "data") {
   let data;
   try {
     data = JSON.parse(await fs.readFile(file, "utf8"));
-    validate(data);
+    validateMemory(data);
   } catch (error) {
     if (error.code !== "ENOENT") {
       throw new Error(`Cannot read ${file}. Repair or move it before restarting. ${error.message}`);

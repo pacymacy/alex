@@ -44,6 +44,38 @@ test("legacy waypoints migrate once and corrupt memory is never silently overwri
   assert.equal(await readFile(memory.file, "utf8"), "{");
 });
 
+test("malformed nested world records are rejected before Alex can act on them", async t => {
+  const dir = await setup(t);
+  const memory = await openMemory(config, dir);
+  const area = memory.area("overworld");
+  for (const [key, value] of [
+    ["chests", [{ name: "chest", x: 0, y: 64, z: 0, items: { torch: -1 } }]],
+    ["structures", [{ id: "shelter", label: "Shelter", blocks: [null] }]],
+    ["garden", [{ x: 0, y: 64, z: 0, crop: "bad_crop" }]],
+    ["resources", [null]],
+    ["stats", {}]
+  ]) {
+    const saved = area[key];
+    area[key] = value;
+    const text = JSON.stringify(memory.data);
+    await writeFile(memory.file, text);
+    await assert.rejects(openMemory(config, dir), /Repair or move/);
+    assert.equal(await readFile(memory.file, "utf8"), text);
+    area[key] = saved;
+  }
+});
+
+test("a named LAN world follows changing ports but stays tied to the bot account", async t => {
+  const dir = await setup(t);
+  const cfg = { ...config, worldId: "My local save" };
+  const memory = await openMemory(cfg, dir);
+  memory.area("overworld").anchor = { x: 12, y: 64, z: 5 };
+  await memory.save();
+  const withSettings = changes => openMemory({ ...cfg, minecraft: { ...cfg.minecraft, ...changes } }, dir);
+  assert.equal((await withSettings({ port: 31234 })).area("overworld").anchor.x, 12);
+  assert.equal((await withSettings({ username: "Other" })).area("overworld").anchor, undefined);
+});
+
 test("death records preserve negative coordinates and dimension", async t => {
   const memory = await openMemory(config, await setup(t));
   const pick = { name: "iron_pickaxe", count: 1 };

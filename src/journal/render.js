@@ -13,6 +13,8 @@ const empty = text => element("p", text, "meta");
 
 let snapshot;
 let ledger = [];
+let selectedPlace;
+let paused = false;
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -105,8 +107,10 @@ function renderMap(area, dimension, here) {
   text("N", 541, 46);
   const ring = svg("circle", { r: 12, stroke: "#224638", "stroke-width": 1.8, fill: "none", "pointer-events": "none" });
   const chips = [];
+  const placeId = p => [dimension, p.label, coord(p)].join("|");
   function select(index) {
     const p = places[index];
+    selectedPlace = index === 0 && here ? undefined : placeId(p);
     ring.setAttribute("cx", x(p));
     ring.setAttribute("cy", y(p));
     byId("location").replaceChildren(element("strong", p.label), element("code", "X, Y, Z   " + coord(p)));
@@ -128,7 +132,7 @@ function renderMap(area, dimension, here) {
   map.append(ring);
   byId("map").replaceChildren(map);
   byId("places").replaceChildren(...chips);
-  if (places.length) select(0);
+  if (places.length) select(Math.max(0, places.findIndex(p => placeId(p) === selectedPlace)));
   else byId("location").replaceChildren(empty("Surveyed terrain"));
 }
 
@@ -174,6 +178,7 @@ function renderBuilds(builds) {
   const entries = builds.filter(b => !isLight(b)).map(projectFor);
   if (lights.length > 1) {
     const extra = element("details");
+    extra.open = Boolean(byId("builds").querySelector("details[open]"));
     extra.append(element("summary", lights.length + " completed trail lights"), ...lights.map(projectFor));
     entries.push(extra);
   } else entries.push(...lights.map(projectFor));
@@ -210,7 +215,8 @@ function render() {
       order.progress + " / " + order.count + (order.completedAt ? " · Completed " +
       date(order.completedAt) : order.waiting ? " · Looking for supplies" : " · In progress");
   }
-  byId("time").textContent = (snapshot.demo ? "Demo · " : "") + "Saved " + date(snapshot.at);
+  const mode = snapshot.live ? (paused ? "Paused · " : "Watching · ") : (snapshot.demo ? "Demo · " : "");
+  byId("time").textContent = mode + "Saved " + date(snapshot.at);
   byId("goal").textContent = goal ? readable(goal.label) : "No project selected";
   byId("reason").textContent = goal?.why ?? "Alex will choose a project when autonomy is active.";
   byId("next").textContent = goal?.next ? readable(goal.next) : "Waiting for a decision";
@@ -255,6 +261,7 @@ function render() {
 function load(value) {
   const dims = Object.keys(value.data.dimensions);
   if (value.data.version !== 1 || !dims.length) throw new Error("Missing session data");
+  const previous = snapshot?.live && byId("dimension").value;
   snapshot = value;
   byId("dimension").replaceChildren(...dims.map(d => {
     const option = element("option", format(d.replace("minecraft:", "")));
@@ -262,7 +269,7 @@ function load(value) {
     return option;
   }));
   const last = value.data.location?.snapshot?.dimension;
-  byId("dimension").value = dims.includes(last) ? last : dims[0];
+  byId("dimension").value = dims.includes(previous) ? previous : dims.includes(last) ? last : dims[0];
   render();
   byId("error").hidden = true;
 }
@@ -276,7 +283,13 @@ document.querySelectorAll("nav button").forEach(button => button.addEventListene
 }));
 byId("dimension").addEventListener("change", render);
 byId("filter").addEventListener("input", renderLedger);
-byId("open").addEventListener("click", () => byId("file").click());
+byId("open").addEventListener("click", () => {
+  if (!snapshot.live) return byId("file").click();
+  paused = !paused;
+  byId("open").textContent = paused ? "Resume updates" : "Pause updates";
+  render();
+  if (!paused) refresh();
+});
 byId("file").addEventListener("change", async event => {
   const file = event.target.files[0];
   if (!file) return;
@@ -291,3 +304,27 @@ byId("file").addEventListener("change", async event => {
   event.target.value = "";
 });
 load(JSON.parse(byId("snapshot").textContent));
+
+let fetching = false;
+async function refresh() {
+  if (paused || fetching || document.hidden) return;
+  fetching = true;
+  try {
+    const response = await fetch("/memory.json", { cache: "no-store", signal: AbortSignal.timeout(6000) });
+    if (!response.ok) throw new Error();
+    const next = await response.json();
+    if (!paused && next.at !== snapshot.at) load(next);
+    byId("error").hidden = true;
+  } catch {
+    byId("error").textContent = "Could not refresh. Showing the last saved snapshot and retrying shortly.";
+    byId("error").hidden = false;
+  } finally {
+    fetching = false;
+  }
+}
+if (snapshot.live) {
+  byId("open").textContent = "Pause updates";
+  document.querySelector("footer").textContent = "Read-only local view · Checks the save every three seconds. Pausing updates leaves Alex running.";
+  setInterval(refresh, 3000);
+  document.addEventListener("visibilitychange", refresh);
+}

@@ -1,9 +1,13 @@
-import { readFile, stat, writeFile, mkdir } from "node:fs/promises";
+import { writeFile, mkdir } from "node:fs/promises";
 import { loadConfig } from "../src/config.js";
 import { worldPath, dimensionOf, point } from "../src/runtime/memory.js";
 import { inventorySnapshot } from "../src/minecraft/inventory.js";
 
-const source = process.argv[2];
+import { journalPage, readSnapshot, startJournalServer } from "../src/journal/server.js";
+
+const args = process.argv.slice(2);
+const source = args.find(arg => arg !== "--live");
+const live = args.includes("--live");
 const demo = source === "--demo";
 async function snapshot() {
   if (demo) {
@@ -27,22 +31,26 @@ async function snapshot() {
       }
     };
   }
-  const file = worldPath(await loadConfig(source));
-  const data = JSON.parse(await readFile(file, "utf8"));
-  if (data.version !== 1 || !Object.keys(data.dimensions ?? {}).length) throw new Error("No saved session for this world yet.");
-  return { data, at: (await stat(file)).mtimeMs };
+  return readSnapshot(worldPath(await loadConfig(source)));
 }
 
-try {
-  const values = await snapshot();
-  const read = file => readFile(new URL("../src/journal/" + file, import.meta.url), "utf8");
-  const [template, style, script] = await Promise.all(["index.html", "style.css", "render.js"].map(read));
-  const html = template.replace("/*STYLE*/", () => style).replace("/*RENDER*/", () => script)
-    .replace("/*SNAPSHOT*/", () => JSON.stringify(values).replaceAll("<", "\\u003c"));
+async function main() {
+  if (live) {
+    if (demo) throw new Error("Use --demo for an offline example or --live for the selected world.");
+    const { server, url } = await startJournalServer(worldPath(await loadConfig(source)));
+    console.log("Read-only local journal at " + url + ". Use Ctrl+C to stop.");
+    for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => server.close());
+    return;
+  }
+  const html = await journalPage(await snapshot());
   await mkdir("data", { recursive: true });
   const path = demo ? "data/journal-demo.html" : "data/journal.html";
   await writeFile(path, html, { mode: 0o600 });
   console.log("Wrote " + path + ". Open this local file in your browser.");
+}
+
+try {
+  await main();
 } catch (error) {
   console.error(error.code === "ENOENT" ? "No world memory. Start Alex first, or run npm run journal -- --demo." : error.message);
   process.exitCode = 1;
