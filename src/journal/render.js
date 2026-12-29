@@ -51,7 +51,8 @@ function metric(label, count, max, accent) {
 }
 
 function mineRoutes(area) {
-  const routes = [[area.mine, "Prospecting mine"], [area.quarry, "Stone quarry"], [area.cave, "Cave access"]];
+  const mine = area.mine?.purpose === "diamond" ? "Diamond mine" : "Prospecting mine";
+  const routes = [[area.mine, mine], [area.quarry, "Stone quarry"], [area.cave, "Cave access"]];
   for (const [name, path] of Object.entries(area.cave?.branches ?? {})) {
     routes.push([path, format(name)]);
   }
@@ -258,6 +259,7 @@ function render() {
     info.append(element("strong", label + " · " + format(status)),
       empty(route.length + " steps · " + lights.length + " lights · Y " + (route.at(-1) ?? entrance).y));
     if (site.room) info.append(empty("Workshop space · " + format(site.room.status)));
+    if (site.purpose === "diamond") info.append(empty("Target Y " + site.targetY + " · Trips " + (site.trips ?? 0)));
     byId("builds").append(info);
   }
   fill("gear", Object.entries(inv.equipment).map(([slot, item]) =>

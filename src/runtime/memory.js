@@ -58,10 +58,10 @@ const validName = name => typeof name === "string" && /^[a-z0-9_]{1,80}$/.test(n
 const validCounts = counts => isRecord(counts) && Object.entries(counts).every(([name, count]) =>
   validName(name) && Number.isSafeInteger(count) && count >= 0);
 
-function validRoute(route) {
+function validRoute(route, maxLength = 64) {
   return validPosition(route?.entrance) && [0, 1, 2, 3].includes(route.direction) &&
     (!route.next || validPosition(route.next)) &&
-    [route.route, route.lights].every(list => Array.isArray(list) && list.length <= 64 && list.every(validPosition));
+    [route.route, route.lights].every(list => Array.isArray(list) && list.length <= maxLength && list.every(validPosition));
 }
 
 function validCave(route) {
@@ -116,7 +116,7 @@ export function validateMemory(data) {
         (area.lastDeath && !validPosition(area.lastDeath)) || (area.anchor && !validPosition(area.anchor))) {
       throw new Error("Invalid map or garden data");
     }
-    if ((area.mine && (!validRoute(area.mine) || !Number.isInteger(area.mine.targetY))) ||
+    if ((area.mine && (!validRoute(area.mine, 144) || !Number.isInteger(area.mine.targetY))) ||
         (area.quarry && !validRoute(area.quarry)) || (area.cave && !validCave(area.cave))) {
       throw new Error("Invalid mine route");
     }

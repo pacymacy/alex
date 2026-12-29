@@ -43,12 +43,22 @@ export function stash(ctx) {
 
 // Leave a pickaxe, lights and food at base. A deposit must leave enough in
 // the pack for the next expedition. Replenish the cache after a withdrawal.
+function availableAtBase(area, item) {
+  return area.chests.reduce((total, c) =>
+    c.checkedAt && !c.merged && !isBlocked(area, c) ? total + (c.items[item] ?? 0) : total, 0);
+}
+
+export function hasRecoveryKit(area) {
+  return availableAtBase(area, "stone_pickaxe") >= 1 && availableAtBase(area, "torch") >= 8 &&
+    availableAtBase(area, "bread") >= 3;
+}
+
 export function packRecoveryKit(ctx, foodTarget, torchTarget) {
   const { shop, area, inv } = ctx;
   if (!shop.ironPick || !shop.chest || inv.free < 2) return null;
   const chest = area.chests.find(c => !c.merged && !isBlocked(area, c) && c.checkedAt && c.free !== 0);
   if (!chest) return null;
-  const stored = name => area.chests.reduce((total, c) => total + (c.items[name] ?? 0), 0);
+  const stored = name => availableAtBase(area, name);
   function put(item, count) {
     return plan("Save emergency " + item, { type: "store_items", position: point(chest), item, count });
   }

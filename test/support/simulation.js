@@ -14,7 +14,7 @@ const data = minecraftData("1.20.4");
 const key = p => [p.x, p.y, p.z].join(",");
 const drop = {
   stone: "cobblestone", deepslate: "cobbled_deepslate", coal_ore: "coal",
-  iron_ore: "raw_iron", diamond_ore: "diamond", grass_block: "dirt"
+  iron_ore: "raw_iron", diamond_ore: "diamond", deepslate_diamond_ore: "diamond", grass_block: "dirt"
 };
 
 export function simulation(inventory = {}, persona = "default") {

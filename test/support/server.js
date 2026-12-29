@@ -15,19 +15,20 @@ import { Vec3 } from "vec3";
 
 const spawnPoint = new Vec3(8.5, 64, 8.5);
 
-function terrainAt(y, soilDepth) {
+function terrainAt(y, soilDepth, bottom) {
   if (y === 63) return "grass_block";
-  if (y >= 64 || !soilDepth || y < 36) return "air";
+  if (y >= 64 || !soilDepth || y < bottom) return "air";
+  if (y < 0) return "deepslate";
   return y >= 64 - soilDepth ? "dirt" : "stone";
 }
 
-function flatChunk(version, data, soilDepth) {
+function flatChunk(version, data, soilDepth, bottom) {
   const Chunk = chunkLoader(version);
   const chunk = new Chunk();
   for (let x = 0; x < 16; x++) {
     for (let z = 0; z < 16; z++) {
-      for (let y = soilDepth ? 36 : 63; y < 64; y++) {
-        chunk.setBlockStateId(new Vec3(x, y, z), data.blocksByName[terrainAt(y, soilDepth)].defaultState);
+      for (let y = soilDepth ? bottom : 63; y < 64; y++) {
+        chunk.setBlockStateId(new Vec3(x, y, z), data.blocksByName[terrainAt(y, soilDepth, bottom)].defaultState);
       }
     }
   }
@@ -35,7 +36,7 @@ function flatChunk(version, data, soilDepth) {
 }
 
 export async function startWorld(t, overrides = {}, {
-  radius = 1, prepare, version = "1.20.4", daylight = false, soilDepth = 0
+  radius = 1, prepare, version = "1.20.4", daylight = false, soilDepth = 0, bottom = 36
 } = {}) {
   const data = minecraftData(version);
   const Item = itemLoader(version);
@@ -83,7 +84,7 @@ export async function startWorld(t, overrides = {}, {
   client.on("chat_command", ({ command }) => messages.push("/" + command));
   const world = {
     child, cwd, client, messages, version,
-    terrain: location => terrainAt(location.y, soilDepth),
+    terrain: location => terrainAt(location.y, soilDepth, bottom),
     get position() { return pos; },
     get output() { return output; },
     async until(condition, timeout = 6000, interval = 25) {
@@ -142,7 +143,7 @@ export async function startWorld(t, overrides = {}, {
     }
   };
   client.write("login", { ...data.loginPacket, entityId: client.id, gameMode: 0, isFlat: true });
-  const chunkData = flatChunk(version, data, soilDepth);
+  const chunkData = flatChunk(version, data, soilDepth, bottom);
   const heightmaps = data.version[">="]("1.21.5") ? [] : nbt.comp({});
   for (let x = -radius; x <= radius; x++) {
     for (let z = -radius; z <= radius; z++) {

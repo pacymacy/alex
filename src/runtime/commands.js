@@ -137,7 +137,7 @@ export async function handleCommand(runtime, text, reply) {
       for (const structure of area.structures) inspectStructure(bot, structure);
       return page([...area.structures.map(s => `${s.label} @${coords(s)} ${s.confirmed}/${s.blocks.length} ${s.status}`),
         ...area.structures.filter(s => s.bed).map(s => `${s.bed.name} @${coords(s.bed)} nights=${s.bed.nights}`),
-        ...(area.mine ? [`Mine @${coords(area.mine.entrance)} ${area.mine.route.length} steps, ${area.mine.lights.length} lights, ${area.mine.status}`] : []),
+        ...(area.mine ? [`${area.mine.purpose === "diamond" ? "Diamond" : "Iron"} mine @${coords(area.mine.entrance)} ${area.mine.route.length} steps, ${area.mine.lights.length} lights, ${area.mine.status}`] : []),
         ...(area.quarry ? [`Quarry @${coords(area.quarry.entrance)} ${area.quarry.route.length} steps, ${area.quarry.lights.length} lights, ${area.quarry.status}`] : []),
         ...(area.cave ? [`Cave @${coords(area.cave.entrance)} ${area.cave.route.length} steps, ${area.cave.status}`,
           ...Object.entries(area.cave.branches).map(([id, path]) => `${id} ${path.route.length}/10, ${path.status}`)] : []),

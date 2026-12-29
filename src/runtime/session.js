@@ -24,6 +24,7 @@ export function startSession(bot, config, planner, memory) {
     paused: false, busy: false, ready: false, goal: config.initialGoal,
     goalMode: config.autonomy.goalMode, autonomyEnabled: config.autonomy.enabled,
     sleepWhenAlone: config.autonomy.sleepWhenAlone,
+    deepMining: config.autonomy.deepMining,
     tickCount: 0, lastChatAt: 0, chatLog: [], lastPlanSummary: "", lastResults: [],
     waypoints: memory.data.waypoints, safetyEnabled: true,
     personality: personality(config, active, saved?.allowHotSwap ?? settings.allowHotSwap)

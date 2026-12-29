@@ -14,6 +14,7 @@ Use a clean checkout, Node 22 or newer and `npm ci`. Run commands at the reposit
 | `npm run verify` | Run the syntax, secret, scenario, unit and integration checks and build the demo journal. |
 | `npm run test:field -- 4` | Start empty on grass with four soil layers, water, trees and no exposed stone, food or ores. Set the depth from one to six. Allow up to eight minutes. |
 | `npm run test:cave -- --snapshot` | Equip a miner at the surface, then require a workshop in solid rock, two branch endpoints and a navigable return trip. Save `data/soak-memory-cave.json`. |
+| `npm run test:expedition -- --snapshot` | Start at a supplied base, dig toward a sealed diamond vein near Y −40, climb back and craft a diamond pickaxe. Save `data/soak-memory-diamond.json`. |
 | `npm run soak -- 14 --challenge --snapshot` | Run for 14 real minutes with scripted disturbances and export the final test memory. The first disturbance is at minute eight. |
 | `npm run journal -- --demo` | Generate an offline report from the fast simulation. Open a saved `data/soak-memory.json` with its file picker to examine the protocol run. |
 
@@ -51,7 +52,7 @@ This creates a temporary survival world with several oak trunks and an empty inv
 | `src/index.js`, `src/runtime/session.js` | Startup, shutdown, event handling, interruption and serialized decisions |
 | `src/runtime/autonomy.js`, `objectives.js` | Project priority, completion, result tracking and retry limits |
 | `src/runtime/production.js`, `storage.js`, `stock.js` | Recipe dependencies, withdrawal, stockpiling and recovery supplies |
-| `src/runtime/resources.js`, `quarry.js`, `prospect.js`, `cave.js` | Surveying, stone collection, access stairs and branches |
+| `src/runtime/resources.js`, `quarry.js`, `prospect.js`, `expedition.js`, `cave.js` | Surveying, stone collection, access stairs, deep mining trips and branches |
 | `src/runtime/builds.js`, `entrance.js`, `bed.js` | Shelter, trail lights, gates and furnishings |
 | `src/runtime/garden.js`, `grove.js`, `recovery.js` | Crop cycles, tree replanting and item recovery |
 | `src/minecraft/` | Mineflayer actions, observations, movement constraints and server-side result checks |

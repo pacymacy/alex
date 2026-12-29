@@ -1,5 +1,6 @@
 import { BRANCHES, branch, descend, updateCave, workshop } from "./cave.js";
 import { recover } from "./recovery.js";
+import { continueExpedition, prepareExpedition } from "./expedition.js";
 import { bedtime, furnishShelter } from "./bed.js";
 import { prospect } from "./prospect.js";
 import { stockAction, updateStock } from "./stock.js";
@@ -159,6 +160,12 @@ function chooseProject(ctx) {
   if (exit) return choose("gate", "Open the shelter", "Make the doorway passable.", exit);
   const recovery = recover(ctx);
   if (recovery) return choose("recover", "Recover gear", "Recent death in daylight.", recovery);
+  const trip = continueExpedition(ctx);
+  if (trip) {
+    const mine = area.mine;
+    return choose("deep_mine", mine.status === "returning" ? "Return from the mine" : "Prospect for diamonds",
+      mine.reason ? "Return reason: " + mine.reason + "." : "Maintain the lit route toward Y " + mine.targetY + ".", trip);
+  }
   const storage = stash(ctx);
   if (storage) return choose("storage", "Organize supplies", "Keep room for drops.", storage);
   if (bot.entity.position.distanceTo(home) > 55) return goHome(ctx, "Reached the exploration boundary.");
@@ -327,6 +334,8 @@ function chooseProject(ctx) {
   if (kit) return choose("kit", "Prepare a recovery kit", "Keep food, lights and a pickaxe at base.", kit);
   const mine = prospect(ctx);
   if (mine) return choose("prospect", "Prospect for iron", "No exposed iron on the survey route.", mine);
+  const deep = prepareExpedition(ctx);
+  if (deep) return choose("deep_mine", "Prepare a diamond expedition", "Pack for a deeper mine.", deep);
   const remainingLights = 5 - area.structures.filter(s => s.id.startsWith("beacon_")).length;
   if (!cave && remainingLights > 0 && shop.ironPick && shop.nearHome && inv.free >= 3 &&
       builds.some(s => s.id === "shelter" && s.status === "complete") &&
@@ -419,7 +428,7 @@ export function buildAutonomyPlan(bot, state) {
   const retry = cooldown(area, next);
   if (!retry) return next;
   const wait = plan("Retry later after " + retry.reason, { type: "wait", ms: 500 });
-  const alternate = ["NO_PATH", "PLACEMENT_FAILED", "NO_RECIPE"].includes(retry.reason)
+  const alternate = next.objective !== "deep_mine" && ["NO_PATH", "PLACEMENT_FAILED", "NO_RECIPE"].includes(retry.reason)
     ? surveyNext(ctx) : wait;
   const fallback = cooldown(area, alternate) ? wait : alternate;
   area.current.next = fallback.summary;

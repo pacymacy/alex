@@ -18,6 +18,7 @@
     "test:integration": "node --test test/integration/*.test.js",
     "test:field": "node scripts/test-field.mjs",
     "test:cave": "node scripts/test-cave.mjs",
+    "test:expedition": "node scripts/test-expedition.mjs",
     "test:independent": "node scripts/test-independent.mjs",
     "soak": "node scripts/soak.mjs",
     "setup": "node scripts/setup.mjs",

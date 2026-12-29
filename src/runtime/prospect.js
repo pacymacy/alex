@@ -9,7 +9,7 @@ const DIRECTIONS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const MAX_STEPS = 44;
 const FLIGHT_LENGTH = 8;
 
-function entrance(ctx) {
+export function mineEntrance(ctx, floorY = 16) {
   const { bot, area, home } = ctx;
   const base = asVec(point(home));
   for (const radius of [8, 10, 12]) {
@@ -22,7 +22,7 @@ function entrance(ctx) {
         const floor = bot.blockAt(pos.offset(0, -1, 0));
         if (!solid(floor) || !["stone", "grass_block", "dirt", "deepslate"].includes(floor.name)) continue;
         if (!solid(bot.blockAt(pos.offset(dx, -2, dz)))) continue;
-        const targetY = Math.max(bot.game.minY + 12, 16, pos.y - MAX_STEPS);
+        const targetY = Math.max(bot.game.minY + 12, floorY, pos.y - MAX_STEPS);
         if (!Number.isFinite(targetY) || pos.y - targetY < 3) continue;
         return { entrance: point(pos), targetY, direction, route: [], lights: [], status: "approach" };
       }
@@ -44,7 +44,7 @@ export function prospect(ctx) {
   const { bot, area, inv, shop, cave, home } = ctx;
   if (cave || !String(bot.game.dimension).endsWith("overworld")) return null;
   let mine = area.mine;
-  if (mine && ["finished", "blocked"].includes(mine.status)) return null;
+  if (mine && (mine.purpose === "diamond" || ["finished", "blocked"].includes(mine.status))) return null;
   const pos = bot.entity.position.floored();
   const supplied = !isNight(bot) && bot.health >= 18 && bot.food >= 15 && inv.food >= 4 &&
     shop.stonePick && shop.count("torch") >= 8 && inv.free >= 4 && !findNearbyHostiles(bot, 12).length;
@@ -62,18 +62,14 @@ export function prospect(ctx) {
   if (!mine) {
     if (Object.keys(area.sectors ?? {}).length < 8 || Date.now() < (area.nextMineCheck ?? 0)) return null;
     if (pos.distanceTo(home) > 8) return travel("Return to choose a mine entrance", home);
-    mine = entrance(ctx);
+    mine = mineEntrance(ctx);
     if (!mine) {
       area.nextMineCheck = Date.now() + 180000;
       return null;
     }
     area.mine = mine;
   }
-  if (mine.next && samePoint(pos, mine.next)) {
-    mine.route.push(mine.next);
-    delete mine.next;
-  }
-  const front = mine.route.at(-1) ?? mine.entrance;
+  const front = mineFront(bot, mine);
   if (isBlocked(area, front)) return null;
   if (!samePoint(pos, front)) {
     return travel(mine.route.length ? "Resume the staircase" : "Reach the mine entrance", front, 0);
@@ -84,6 +80,20 @@ export function prospect(ctx) {
     complete(area, "prospect", "Complete the prospecting staircase");
     return returnFromMine(ctx, mine, "finished");
   }
+  return cutMine(ctx, mine) ?? returnFromMine(ctx, mine, "blocked");
+}
+
+export function mineFront(bot, mine) {
+  if (mine.next && samePoint(bot.entity.position.floored(), mine.next)) {
+    mine.route.push(mine.next);
+    delete mine.next;
+  }
+  return mine.route.at(-1) ?? mine.entrance;
+}
+
+export function cutMine({ bot, area }, mine) {
+  const pos = bot.entity.position.floored();
+  const length = mine.route.length;
   if (length >= 2 && length % 6 === 2) {
     const site = asVec(mine.route.at(-2));
     if (isAir(bot.blockAt(site)) && !isBlocked(area, site)) {
@@ -93,13 +103,12 @@ export function prospect(ctx) {
     }
   }
   if (!mine.next) {
-    const facing = (mine.direction + Math.floor(length / FLIGHT_LENGTH)) % 4;
+    const descent = Math.min(length, mine.entrance.y - mine.targetY);
+    const facing = (mine.direction + Math.floor(descent / FLIGHT_LENGTH)) % 4;
     const [dx, dz] = DIRECTIONS[facing];
-    mine.next = point(pos.offset(dx, -1, dz));
+    mine.next = point(pos.offset(dx, pos.y > mine.targetY ? -1 : 0, dz));
   }
   // Restrict the cut to this one adjacent column. A liquid, falling block,
   // unsupported floor or failed path ends the trip without tunnelling around it.
-  const next = tunnelStep(bot, area, mine.targetY, mine.next);
-  if (!next) return returnFromMine(ctx, mine, "blocked");
-  return next;
+  return tunnelStep(bot, area, mine.targetY, mine.next);
 }

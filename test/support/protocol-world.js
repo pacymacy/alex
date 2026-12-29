@@ -9,7 +9,10 @@ import { Vec3 } from "vec3";
 const key = p => [p.x, p.y, p.z].join(",");
 const face = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0]];
 const types = { crafting_table: [12, 10], chest: [2, 27], furnace: [14, 3] };
-const drop = { stone: "cobblestone", grass_block: "dirt", coal_ore: "coal", iron_ore: "raw_iron", diamond_ore: "diamond" };
+const drop = {
+  stone: "cobblestone", grass_block: "dirt", coal_ore: "coal", iron_ore: "raw_iron",
+  deepslate: "cobbled_deepslate", diamond_ore: "diamond", deepslate_diamond_ore: "diamond"
+};
 
 export function scriptedWorld(world, { seedDrops = 0 } = {}) {
   const { client, version } = world;

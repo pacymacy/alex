@@ -92,7 +92,9 @@ export function createSurvey(bot, area) {
 
 const SAFE_TERRAIN = new Set(["stone", "deepslate", "tuff", "dirt", "grass_block",
   "granite", "andesite", "diorite", "calcite", "coal_ore", "iron_ore",
-  "deepslate_coal_ore", "deepslate_iron_ore"]);
+  "deepslate_coal_ore", "deepslate_iron_ore", "copper_ore", "deepslate_copper_ore",
+  "gold_ore", "deepslate_gold_ore", "redstone_ore", "deepslate_redstone_ore",
+  "lapis_ore", "deepslate_lapis_ore", ...DIAMOND]);
 
 // Inspect the whole column first so clearing the upper block cannot commit
 // Alex to a step with an unsafe floor, unsupported tool or unknown material.

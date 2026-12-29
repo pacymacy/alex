@@ -13,6 +13,7 @@
   "autonomy": {
     "enabled": true,
     "sleepWhenAlone": true,
+    "deepMining": true,
     "goalMode": "auto",
     "personality": {
       "active": "default",
