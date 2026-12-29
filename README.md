@@ -41,6 +41,7 @@ For a separate config file, use `npm start -- config/second.local.json`. The doc
 - **Plans from the world.** Sets a home point, scans for exposed resources, checks what it already has and chooses a feasible next step. It can choose other work while ore smelts, defer a blocked target and revisit surveyed sectors.
 - **Looks after itself.** Checks hunger, hostiles, oxygen and lava. Interrupts risky work, avoids known threats along routes and tries to take cover at night. A safe, nearby death site can trigger a limited attempt to recover dropped items.
 - **Upgrades equipment.** Works from wood through stone and iron, equips armor and a shield, tracks tool durability and can make a diamond pickaxe when it finds accessible diamonds.
+- **Prospects for iron.** When surface scouting fails, a well-supplied Alex can dig a bounded staircase, light the way back and switch to mining a vein it uncovers.
 - **Builds and repairs.** Places a crafting table, chest and furnace. On a suitable site it builds a lit 5 × 4 shelter, fits a gate and marks routes with trail lights. It checks each planned position and leaves unexpected blocks alone.
 - **Manages supplies.** Uses recorded single chests it placed, stores surplus, withdraws materials and tries to leave a spare stone pickaxe, eight torches and three bread at base. It can harvest ripe crops, replant and start plots near water.
 - **Remembers progress.** Saves positions, inventory, equipment, chest snapshots, workstations, gardens, individual building blocks, objectives, failures and milestones across restarts.

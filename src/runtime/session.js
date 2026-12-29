@@ -6,7 +6,8 @@ import { failure, stopControls } from "../minecraft/steps.js";
 import { buildAutonomyPlan, listPersonalities } from "./autonomy.js";
 import { handleCommand, personality } from "./commands.js";
 import { recordSurvey } from "./resources.js";
-import { recordResults } from "./objectives.js";
+import { complete, recordResults } from "./objectives.js";
+import { inspectStructure } from "./builds.js";
 import { dimensionOf, recordDeath } from "./memory.js";
 
 function report(error) {
@@ -86,6 +87,12 @@ export function startSession(bot, config, planner, memory) {
     });
     state.lastResults = results;
     recordResults(area, plan, results, source, bot.entity.position);
+    if (results.some(r => r.ok && r.type === "place_block") && !signal.aborted) {
+      for (const structure of area.structures) {
+        const { unknown } = inspectStructure(bot, structure);
+        if (!unknown && structure.status === "complete") complete(area, structure.id, structure.label);
+      }
+    }
     if (plan.actions[0].type === "survey" && results[0]?.ok && !signal.aborted) {
       recordSurvey(bot, area, plan.actions[0].sector);
     }

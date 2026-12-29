@@ -1,4 +1,5 @@
 import { recover } from "./recovery.js";
+import { prospect } from "./prospect.js";
 import { stockAction, updateStock } from "./stock.js";
 import { stash, packRecoveryKit } from "./storage.js";
 import { insideShelter, installGate, operateGate } from "./entrance.js";
@@ -113,7 +114,7 @@ function surveyNext(ctx) {
       return plan("Scout sector " + (i + 1), { type: "survey", sector: i, ...pos, radius: 3, timeoutMs: 18000 });
     }
     area.surveyIndex++;
-    if (shop.stonePick && inv.items.torch > 4 && (inv.items.cobblestone ?? 0) >= 2 &&
+    if (shop.stonePick && inv.items.torch > 4 && (inv.items.cobblestone ?? 0) >= 1 &&
         area.structures.length < 6 && !area.structures.some(s => bot.entity.position.distanceTo(s) < 12)) {
       const site = nearbyPlacement(bot, "cobblestone");
       if (site && ["air", "cave_air"].includes(bot.blockAt(site.offset(0, 1, 0))?.name) &&
@@ -297,11 +298,13 @@ function chooseProject(ctx) {
 
   const kit = packRecoveryKit(ctx, foodTarget, torchTarget);
   if (kit) return choose("kit", "Prepare a recovery kit", "Keep food, lights and a pickaxe at base.", kit);
+  const mine = prospect(ctx);
+  if (mine) return choose("prospect", "Prospect for iron", "No exposed iron on the survey route.", mine);
   const remainingLights = 5 - area.structures.filter(s => s.id.startsWith("beacon_")).length;
   if (!cave && remainingLights > 0 && shop.ironPick && shop.nearHome && inv.free >= 3 &&
       builds.some(s => s.id === "shelter" && s.status === "complete") &&
-      shop.count("cobblestone") < remainingLights * 2) {
-    const stone = shop.retrieve(["cobblestone"], remainingLights * 2 - shop.count("cobblestone")) ??
+      shop.count("cobblestone") < remainingLights) {
+    const stone = shop.retrieve(["cobblestone"], remainingLights - shop.count("cobblestone")) ??
       survey.mine(["stone"], 16);
     if (stone) return choose("markers", "Stock trail markers", "Mark surveyed routes with lights.", stone);
   }

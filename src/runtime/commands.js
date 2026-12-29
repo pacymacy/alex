@@ -1,6 +1,7 @@
 import { findNearbyHostiles } from "../minecraft/survival.js";
 import { inventorySnapshot } from "../minecraft/inventory.js";
 import { listPersonalities } from "./autonomy.js";
+import { inspectStructure } from "./builds.js";
 import { describeObjective } from "./objectives.js";
 import { normalizeWaypointName } from "./waypoints.js";
 import { STOCK_ITEMS, stockStatus, updateStock } from "./stock.js";
@@ -126,7 +127,9 @@ export async function handleCommand(runtime, text, reply) {
     case "garden":
       return page((area.garden ?? []).map(p => `${p.crop} @${coords(p)} ${p.status} harvested=${p.harvests}`));
     case "builds":
+      for (const structure of area.structures) inspectStructure(bot, structure);
       return page([...area.structures.map(s => `${s.label} @${coords(s)} ${s.confirmed}/${s.blocks.length} ${s.status}`),
+        ...(area.mine ? [`Mine @${coords(area.mine.entrance)} ${area.mine.route.length} steps, ${area.mine.lights.length} lights, ${area.mine.status}`] : []),
         ...area.stations.map(s => `${s.name} @${coords(s)}`), ...area.chests.map(s => `chest @${coords(s)}`)]);
     case "goal":
     case "mission":

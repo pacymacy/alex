@@ -26,6 +26,8 @@ export function digRisk(bot, pos, area) {
     return "Part of a build";
   }
   if (area?.garden?.some(p => samePoint(p, pos.offset(0, 1, 0)))) return "Garden soil";
+  if (area?.mine && [area.mine.entrance, ...area.mine.route, area.mine.next].some(p =>
+      samePoint(p, pos.offset(0, 1, 0)))) return "Mine staircase support";
   for (const [x, y, z] of DIRECTIONS) {
     const neighbor = bot.blockAt(pos.offset(x, y, z));
     if (!neighbor || ["lava", "water", "bubble_column"].includes(neighbor.name) ||

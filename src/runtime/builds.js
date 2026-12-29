@@ -123,6 +123,8 @@ export function workOnStructure(ctx, structure) {
 
 export function beaconAt(center, number) {
   const pos = asVec(point(center));
-  const blocks = [0, 1, 2].map(y => ({ ...point(pos.offset(0, y, 0)), name: y === 2 ? "torch" : null }));
+  // The top face has to be below eye level on flat ground. A two-block
+  // pillar leaves no legal angle for the torch without extra scaffolding.
+  const blocks = [0, 1].map(y => ({ ...point(pos.offset(0, y, 0)), name: y === 1 ? "torch" : null }));
   return { ...point(pos), id: "beacon_" + number, label: "Trail light " + number, status: "planned", confirmed: 0, blocks };
 }

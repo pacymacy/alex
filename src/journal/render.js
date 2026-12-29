@@ -57,6 +57,11 @@ function renderMap(area, dimension, here) {
     if (wp.dimension === dimension) places.push({ ...wp, label: format(name), color: "#214239" });
   }
   for (const build of area.structures) places.push({ ...build, color: "#2b7856" });
+  if (area.mine) {
+    places.push({ ...area.mine.entrance, label: "Mine entrance", color: "#775246" });
+    const end = area.mine.route.at(-1);
+    if (end) places.push({ ...end, label: "Last mine step", color: "#775246" });
+  }
   for (const station of [...area.stations, ...area.chests]) {
     places.push({ ...station, label: format(station.name), color: "#b66b19" });
   }
@@ -102,6 +107,11 @@ function renderMap(area, dimension, here) {
   for (const sector of sectors) {
     map.append(svg("circle", { cx: x(sector), cy: y(sector), r: Math.max(5, scale * 8), fill: "#88b186", opacity: 0.18 }));
     map.append(svg("circle", { cx: x(sector), cy: y(sector), r: 2, fill: "#7b9a7b" }));
+  }
+  if (area.mine?.route.length) {
+    const path = [area.mine.entrance, ...area.mine.route];
+    map.append(svg("polyline", { points: path.map(p => x(p) + "," + y(p)).join(" "),
+      fill: "none", stroke: "#775246", "stroke-width": 2, "stroke-dasharray": "4 3" }));
   }
   map.append(svg("path", { d: "M544 16L537 33L544 29L551 33Z", fill: "#244a40" }));
   text("N", 541, 46);
@@ -229,6 +239,14 @@ function render() {
   );
   renderMap(area, dimension, here);
   renderBuilds(area.structures);
+  if (area.mine) {
+    if (!area.structures.length) byId("builds").replaceChildren();
+    const { route, lights, status, entrance } = area.mine;
+    const info = element("div", undefined, "detail");
+    info.append(element("strong", "Prospecting mine · " + format(status)),
+      empty(route.length + " steps · " + lights.length + " lights · Y " + (route.at(-1) ?? entrance).y));
+    byId("builds").append(info);
+  }
   fill("gear", Object.entries(inv.equipment).map(([slot, item]) =>
     row(format(slot), element("strong", item ? format(item.name) : "Empty"), element("small", item?.uses ?? "—"))));
   fill("tools", inv.tools.map(item => row(format(item.name), item.uses + " uses")));
