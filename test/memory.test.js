@@ -112,3 +112,27 @@ test("inventory aggregates stacks and chooses real upgrades without displacing s
   delete bot.inventory.slots["off-hand"];
   assert.equal(nextEquipmentUpgrade(bot).slot, "off-hand");
 });
+
+test("equipment care upgrades weak armor and keeps enchanted gear or a healthy shield in place", async () => {
+  const { needsProtection } = await import("../src/minecraft/inventory.js");
+  const shield = used => ({ name: "shield", maxDurability: 336, durabilityUsed: used });
+  const slots = {
+    head: { name: "leather_helmet" }, feet: { name: "diamond_boots" },
+    legs: { name: "chainmail_leggings", enchants: [{ name: "protection" }] },
+    "off-hand": shield(10)
+  };
+  const bot = {
+    inventory: { items: () => [{ ...shield(0), slot: 9 }, { name: "iron_leggings", slot: 10 }], slots },
+    getEquipmentDestSlot: key => key
+  };
+  assert.equal(needsProtection(bot, "head"), true);
+  assert.equal(needsProtection(bot, "feet"), false);
+  assert.equal(needsProtection(bot, "legs"), false);
+  assert.equal(needsProtection(bot, "off-hand"), false);
+  assert.equal(nextEquipmentUpgrade(bot), null);
+  slots["off-hand"] = shield(331);
+  assert.equal(needsProtection(bot, "off-hand"), true);
+  assert.equal(nextEquipmentUpgrade(bot).sourceSlot, 9);
+  slots["off-hand"] = { name: "totem_of_undying" };
+  assert.equal(nextEquipmentUpgrade(bot), null);
+});

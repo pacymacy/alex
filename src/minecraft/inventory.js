@@ -57,32 +57,53 @@ export function inventorySnapshot(bot) {
 
 function armorScore(item, suffix) {
   if (!item) return 0;
+  if (suffix === "shield") return item.name === "shield" ? 1 : Infinity;
   if (!item.name.endsWith("_" + suffix)) return Infinity;
   const tier = TIERS.indexOf(item.name.split("_")[0]);
   return tier < 0 ? Infinity : tier + 1;
 }
 
-// Do not displace special gear, an occupied off-hand or enchanted armor.
+function almostBroken(item) {
+  const uses = remainingUses(item);
+  return uses !== null && uses <= Math.ceil(item.maxDurability * 0.1);
+}
+
+export function needsProtection(bot, slot) {
+  const current = worn(bot, slot);
+  if (slot === "off-hand" && bot.supportFeature?.("doesntHaveOffHandSlot")) return false;
+  if (!current) return true;
+  if (current.enchants?.length) return false;
+  if (slot === "off-hand") return current.name === "shield" && almostBroken(current);
+  const tier = armorScore(current, ARMOR[slot]);
+  const iron = TIERS.indexOf("iron") + 1;
+  return tier < iron || (tier === iron && almostBroken(current));
+}
+
+// Keep special gear and enchanted items in place. Change to a duplicate
+// only when the worn item is failing and the spare has useful life left.
 export function nextEquipmentUpgrade(bot) {
   if (!bot.getEquipmentDestSlot) return null;
   const items = bot.inventory.items();
-  for (const [slot, suffix] of Object.entries(ARMOR)) {
+  for (const [slot, suffix] of [...Object.entries(ARMOR), ["off-hand", "shield"]]) {
+    if (slot === "off-hand" && bot.supportFeature?.("doesntHaveOffHandSlot")) continue;
     const current = worn(bot, slot);
     if (current?.enchants?.length) continue;
     let score = armorScore(current, suffix);
     let best;
     for (const item of items) {
       const value = armorScore(item, suffix);
-      if (!Number.isFinite(value) || value <= score || remainingUses(item) === 0) continue;
+      if (!Number.isFinite(value) || value < score || remainingUses(item) === 0) continue;
+      if (value === score && (best
+        ? remainingUses(item) <= remainingUses(best)
+        : !almostBroken(current) || almostBroken(item))) continue;
+      if (current && !almostBroken(current) && almostBroken(item)) continue;
       if (item.enchants?.some(e => e.name?.includes("binding"))) continue;
       best = item;
       score = value;
     }
-    if (best) return { type: "equip_gear", item: best.name, slot, sourceSlot: best.slot };
-  }
-  if (!bot.supportFeature?.("doesntHaveOffHandSlot") && !worn(bot, "off-hand") &&
-      items.some(item => item.name === "shield")) {
-    return { type: "equip_gear", item: "shield", slot: "off-hand" };
+    if (best) return {
+      type: "equip_gear", item: best.name, slot, sourceSlot: best.slot, uses: remainingUses(best)
+    };
   }
   return null;
 }

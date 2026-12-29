@@ -5,7 +5,7 @@ import { stash, packRecoveryKit } from "./storage.js";
 import { insideShelter, installGate, operateGate } from "./entrance.js";
 import { tendGarden } from "./garden.js";
 import { tendGrove } from "./grove.js";
-import { inventorySnapshot, nextEquipmentUpgrade } from "../minecraft/inventory.js";
+import { inventorySnapshot, needsProtection, nextEquipmentUpgrade } from "../minecraft/inventory.js";
 import { behindGate, findNearbyHostiles, isDark, isNight, needsEscape, routeThreat } from "../minecraft/survival.js";
 import { nearbyPlacement } from "../minecraft/placement.js";
 import { newDimension, point, dimensionOf } from "./memory.js";
@@ -273,7 +273,7 @@ function chooseProject(ctx) {
     const armor = [["off-hand", "shield"], ["torso", "iron_chestplate"], ["legs", "iron_leggings"],
       ["head", "iron_helmet"], ["feet", "iron_boots"]];
     for (const [slot, item] of armor) {
-      if (inv.equipment[slot] || shop.count(item)) {
+      if (!needsProtection(bot, slot) || shop.count(item)) {
         if (inv.equipment[slot]?.name === item) done(item, "Equip " + item);
         continue;
       }

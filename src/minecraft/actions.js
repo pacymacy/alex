@@ -3,7 +3,7 @@ import { approachDrop, droppedItem } from "./drops.js";
 import { normalizeWaypointName } from "../runtime/waypoints.js";
 import { dimensionOf, samePoint } from "../runtime/memory.js";
 import { findNearbyHostiles, findBestFoodItem } from "./survival.js";
-import { disposable, itemCounts, freeSlots, worn } from "./inventory.js";
+import { disposable, itemCounts, freeSlots, remainingUses, worn } from "./inventory.js";
 import { failure, goals, stopControls, withinAction, asVec } from "./steps.js";
 import { mineBlock } from "./mining.js";
 import { placeBlock } from "./placement.js";
@@ -154,7 +154,10 @@ async function runAction(bot, action, context, steps) {
         (action.sourceSlot === undefined || action.sourceSlot === i.slot));
       if (!item) throw failure("UNKNOWN_ITEM", "Missing gear");
       await steps.do(() => bot.equip(item, action.slot));
-      if (worn(bot, action.slot)?.name !== action.item) throw failure("NO_TOOL", "Gear not equipped");
+      const equipped = worn(bot, action.slot);
+      if (equipped?.name !== action.item || (action.uses != null && remainingUses(equipped) !== action.uses)) {
+        throw failure("NO_TOOL", "Gear not equipped");
+      }
       return;
     }
     case "drop_items":

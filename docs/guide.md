@@ -37,6 +37,8 @@ A good first world has accessible trees, stone and a safe food source near spawn
 
 `!alex why` describes the current project. `!alex stats` shows completed and failed actions. Successful waits are tracked separately. A milestone means Alex met a condition at least once. Equipment and inventory listings describe what it has now.
 
+Alex prefers stronger armor and replaces a plain worn piece at 10% durability or lower when it has a healthy spare. It can craft replacements for iron armor and shields. It leaves enchanted gear, elytra and other off-hand items in place. The number beside a tool in `!alex gear` is its remaining durability.
+
 ### Default and Cave Dweller
 
 The default policy establishes a surface camp and explores three rings of eight sectors, up to 36 blocks from home. Sectors become eligible for another visit after ten minutes. The planner tries to return toward base beyond 55 blocks. A resource trip can extend beyond a survey ring. Completion of a project does not guarantee every other prerequisite is available.

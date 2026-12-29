@@ -120,6 +120,22 @@ test("Alex equips armor, keeps an occupied off-hand and records durability", asy
   assert.match(world.messages.find(m => m.includes("torso=")), /off-hand=totem_of_undying/);
 });
 
+test("Alex replaces a nearly broken chestplate and keeps the old piece in its pack", async t => {
+  const world = await startWorld(t);
+  world.slot(6, "iron_chestplate", 1, 237);
+  world.slot(9, "iron_chestplate", 1, 80);
+  world.slot(10, "iron_chestplate", 1);
+  await world.until(() => world.output.includes("equip_gear=OK"));
+  world.command("gear");
+  await world.until(() => world.messages.some(m => m.includes("torso=iron_chestplate(240)")));
+  const directory = world.cwd + "/data/worlds/";
+  const [file] = await readdir(directory);
+  const data = JSON.parse(await readFile(directory + file, "utf8"));
+  const saved = data.inventory.snapshot;
+  assert.equal(saved.equipment.torso.uses, 240);
+  assert.deepEqual(saved.tools.map(item => item.uses).sort((a, b) => a - b), [3, 160]);
+});
+
 test("food consumption happens before work and the menu stays responsive", async t => {
   const world = await startWorld(t);
   const { scriptedWorld } = await import("../support/protocol-world.js");

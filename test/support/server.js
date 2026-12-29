@@ -106,8 +106,9 @@ export async function startWorld(t, overrides = {}, { radius = 1, prepare, versi
       world.teleport(position);
       world.health();
     },
-    slot(slot, name, count = 1) {
+    slot(slot, name, count = 1, damage = 0) {
       const item = name ? new Item(data.itemsByName[name].id, count) : null;
+      if (item && damage) item.durabilityUsed = damage;
       client.write("set_slot", { windowId: 0, stateId: 1, slot, item: Item.toNotch(item) });
     },
     block(location, name, age) {
