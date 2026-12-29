@@ -13,6 +13,34 @@ async function setup(t) {
   return dir;
 }
 
+test("idle saves coalesce clock ticks while item, project, health and explicit saves stay immediate", async t => {
+  const memory = await openMemory(config, await setup(t));
+  const area = memory.area("overworld");
+  area.stats = { actions: {}, reasons: {}, ok: 0, failed: 0 };
+  const pos = { dimension: "overworld", x: 1, y: 65, z: 1, health: 20, day: 1 };
+  const read = async () => JSON.parse(await readFile(memory.file, "utf8"));
+  const observed = [];
+  for (let second = 0; second < 60; second++) {
+    area.stats.waitMs = second * 1000;
+    memory.data.location = { at: second * 1000, snapshot: { ...pos, timeOfDay: 14000 + 20 * second } };
+    await memory.checkpoint(second * 1000);
+    observed.push((await read()).dimensions.overworld.stats.waitMs);
+  }
+  assert.deepEqual([...new Set(observed)], [0, 15000, 30000, 45000]);
+  memory.data.inventory = { at: 59000, snapshot: { items: { bread: 4 }, equipment: {}, tools: [] } };
+  await memory.checkpoint(59001);
+  assert.equal((await read()).inventory.snapshot.items.bread, 4);
+  memory.data.location.snapshot.health = 16;
+  await memory.checkpoint(59002);
+  assert.equal((await read()).location.snapshot.health, 16);
+  area.current = { id: "garden" };
+  await memory.checkpoint(59003);
+  assert.equal((await read()).dimensions.overworld.current.id, "garden");
+  area.stats.waitMs = 59500;
+  await memory.save();
+  assert.equal((await read()).dimensions.overworld.stats.waitMs, 59500);
+});
+
 test("world records persist in order and isolate dimensions, accounts and servers", async t => {
   const dir = await setup(t);
   const memory = await openMemory(config, dir);

@@ -81,7 +81,7 @@ export function startSession(bot, config, planner, memory, controls) {
     if (!state.ready || state.busy || closing) return;
     state.busy = true;
     const controller = new AbortController();
-    const job = { source, controller };
+    const job = { source, controller, idle: true };
     current = job;
     try {
       observe();
@@ -93,7 +93,7 @@ export function startSession(bot, config, planner, memory, controls) {
       if (state.ready && !bot.currentWindow) observe();
       current = null;
       state.busy = false;
-      memory.save().catch(report);
+      (job.idle ? memory.checkpoint() : memory.save()).catch(report);
     }
   }
 
@@ -101,6 +101,7 @@ export function startSession(bot, config, planner, memory, controls) {
     signal.throwIfAborted();
     if (!plan?.actions?.length) return [];
     const area = state.area;
+    if (plan.actions.some(action => action.type !== "wait")) current.idle = false;
     state.lastPlanSummary = `[${source}] ${plan.summary ?? ""}`;
     // Let live viewers see a long journey before it ends. The action is
     // recorded as successful only after the actual result is observed.

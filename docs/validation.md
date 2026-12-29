@@ -36,6 +36,8 @@ The challenge removes a shelter block, switches to night, introduces a zombie, p
 
 The reconnect test drops an established socket, accepts a second login and checks the pause state, a saved waypoint and resumed work. Separate tests check the server kick, shutdown and retry limits.
 
+The idle checkpoint test advances a minute in one-second increments. It verifies four distinct saved wait counters, then changes inventory, health and the current project inside the delay window. Each change must reach disk. A final explicit save must include the latest wait counter.
+
 These fixtures do not model full vanilla server rules, terrain generation, mob AI, combat damage, claim plugins, authentication or real network lag. No successful test guarantees survival on a particular seed. Provider tests use stubbed requests and do not assess the quality of a live model.
 
 ### Optional independent pickup test

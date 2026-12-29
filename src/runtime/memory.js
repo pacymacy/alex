@@ -173,7 +173,9 @@ export async function openMemory(config, directory = "data") {
 
   let pending = Promise.resolve();
   let saved = JSON.stringify(data);
-  function save() {
+  let idleState;
+  let idleAt = 0;
+  function write() {
     // Capture a consistent snapshot now and serialize renames in call order.
     const snapshot = JSON.stringify(data);
     pending = pending.catch(() => {}).then(async () => {
@@ -182,6 +184,32 @@ export async function openMemory(config, directory = "data") {
       saved = snapshot;
     });
     return pending;
+  }
+
+  function save() {
+    idleState = undefined;
+    return write();
+  }
+
+  // During an uneventful night the clock and wait counter change every
+  // second. Defer only those changes, never an item, position or project.
+  function checkpoint(now = Date.now()) {
+    const here = data.location?.snapshot;
+    const dimensions = Object.create(null);
+    for (const [name, record] of Object.entries(data.dimensions)) {
+      const stats = record.stats && { ...record.stats, waitMs: undefined };
+      dimensions[name] = { ...record, stats };
+    }
+    const signature = JSON.stringify({
+      ...data, dimensions, location: here && { ...here, timeOfDay: undefined }
+    });
+    if (signature === idleState && now >= idleAt && now - idleAt < 15000) return pending;
+    idleState = signature;
+    idleAt = now;
+    return write().catch(error => {
+      idleState = undefined;
+      throw error;
+    });
   }
   function area(dimension) {
     if (!Object.hasOwn(data.dimensions, dimension)) {
@@ -212,7 +240,7 @@ export async function openMemory(config, directory = "data") {
     }
     return area(dimension);
   }
-  return { file, data, area, observe, save };
+  return { file, data, area, observe, save, checkpoint };
 }
 
 export function recordDeath(bot, memory) {
