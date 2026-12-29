@@ -39,6 +39,8 @@ After a successful spawn, a dropped socket or keepalive timeout can trigger thre
 
 `!alex why` describes the current project. `!alex stats` shows completed and failed actions. Successful waits and actions interrupted for safety are tracked separately. A milestone means Alex met a condition at least once. Equipment and inventory listings describe what it has now.
 
+`!alex needs` lists current gaps. Use `!alex needs 2` for the next page. In the field journal, **Goals** shows the last observed progress against pack reserves, worn protection, home projects and a recovery kit. The counts come from the selected profile. These are recurring targets, so consuming supplies or losing equipment can lower the score. Counts in accessible chests with recorded contents are listed separately from the pack. An older save gets this report when Alex next observes that dimension.
+
 Alex prefers stronger armor and replaces a plain worn piece at 10% durability or lower when it has a healthy spare. It can craft replacements for iron armor and shields. It leaves enchanted gear, elytra and other off-hand items in place. The number beside a tool in `!alex gear` is its remaining durability.
 
 At 12 health or below, a fed Alex can stop work and wait for natural regeneration if no immediate threat is present. It resumes at 18 health or after 15 seconds without improvement. Low oxygen or lava takes priority even during an escape. When burning, it can enter nearby shallow water with a solid floor. If a mob approaches while Alex is inside an intact shelter, it can shut its own gate and wait for the danger to pass.

@@ -7,6 +7,7 @@ import { normalizeWaypointName } from "./waypoints.js";
 import { dimensionOf } from "./memory.js";
 import { STOCK_ITEMS, stockStatus, updateStock } from "./stock.js";
 import { changeLines } from "./ledger.js";
+import { missingGoals, supplyReport } from "./targets.js";
 
 const coords = p => [p.x, p.y, p.z].map(Math.floor).join(",");
 const list = counts => Object.entries(counts).sort((a, b) => b[1] - a[1])
@@ -25,7 +26,7 @@ export function personality(config, active, allowHotSwap) {
 }
 
 const HELP = {
-  main: "status why stats journal inv gear find log chests builds garden stock wp home come follow pause resume tick goal auto mode persona safety save. Try help goals.",
+  main: "status why needs stats journal inv gear find log chests builds garden stock wp home come follow pause resume tick goal auto mode persona safety save. Try help goals.",
   wp: "wp set/goto/del/info <name> | wp list",
   persona: "persona list | set <default|cave_dweller> | stage | lock | unlock",
   goals: "stock <item> <1-64> runs locally. goal <task> uses a model. mode auto resumes projects. pause stops work.",
@@ -83,6 +84,8 @@ export async function handleCommand(runtime, text, reply) {
       return reply(auto ? describeObjective(area) : `${state.goal}. ${state.lastPlanSummary}`);
     case "journal":
       return page([...Object.values(area.milestones)].sort((a, b) => b.at - a.at).map(m => m.label));
+    case "needs":
+      return page(missingGoals(supplyReport(bot, state, inv)));
     case "log":
       return page(changeLines(area, sub && !/^\d+$/.test(sub) ? sub : ""));
     case "inv":

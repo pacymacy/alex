@@ -2,6 +2,7 @@ import { writeFile, mkdir } from "node:fs/promises";
 import { loadConfig } from "../src/config.js";
 import { worldPath, dimensionOf, point } from "../src/runtime/memory.js";
 import { inventorySnapshot } from "../src/minecraft/inventory.js";
+import { supplyReport } from "../src/runtime/targets.js";
 
 import { journalPage, readSnapshot, startJournalServer } from "../src/journal/server.js";
 
@@ -22,6 +23,7 @@ async function snapshot() {
       if (Object.keys(state.area.sectors ?? {}).length >= 11) break;
     }
     const dimension = dimensionOf(bot);
+    state.area.targets = supplyReport(bot, state, inventorySnapshot(bot));
     return {
       demo: true, at: Date.now(),
       data: {

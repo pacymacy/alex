@@ -21,6 +21,7 @@
       </div>
       <nav aria-label="Journal sections">
         <button data-tab="overview" aria-pressed="true">Overview</button>
+        <button data-tab="goals" aria-pressed="false">Goals</button>
         <button data-tab="supplies" aria-pressed="false">Supplies</button>
         <button data-tab="history" aria-pressed="false">Activity</button>
       </nav>
@@ -82,6 +83,41 @@
           <article>
             <div class="heading"><h2>Equipment</h2><span>Uses left</span></div>
             <div id="gear"></div>
+          </article>
+        </div>
+      </div>
+    </section>
+    <section id="goals" hidden>
+      <div class="goal-summary">
+        <div>
+          <div class="kicker" id="profile"></div>
+          <h1 id="goal-progress"></h1>
+          <p>These targets change with Alex’s supplies, equipment and base. A loss can reopen a goal.</p>
+        </div>
+        <div id="target-ring"></div>
+      </div>
+      <div class="layout" id="goal-lists">
+        <div class="stack">
+          <article>
+            <div class="heading"><h2>Pack reserves</h2><span id="pack-total"></span></div>
+            <p class="meta">Stored items are shown separately. Alex needs to carry these reserves.</p>
+            <div id="pack-goals"></div>
+          </article>
+          <article>
+            <div class="heading"><h2>Equipment</h2><span id="tools-total"></span></div>
+            <p class="meta">Picks in the pack and protection currently worn. See Overview for wear.</p>
+            <div id="tools-goals"></div>
+          </article>
+        </div>
+        <div class="stack">
+          <article>
+            <div class="heading"><h2>Base &amp; routes</h2><span id="home-total"></span></div>
+            <div id="home-goals"></div>
+          </article>
+          <article>
+            <div class="heading"><h2>Recovery kit</h2><span id="kit-total"></span></div>
+            <p class="meta">Last seen in accessible single chests. The spare pick is stone.</p>
+            <div id="kit-goals"></div>
           </article>
         </div>
       </div>

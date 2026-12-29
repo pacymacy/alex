@@ -10,6 +10,8 @@ test("Alex joins, accepts owner commands, saves a waypoint and exits", async t =
   await world.until(() => world.messages.some(m => m.includes("paused=false")));
   world.command("pause");
   await world.until(() => world.messages.some(m => m.includes("[alex] paused")));
+  world.command("needs");
+  await world.until(() => world.messages.some(m => m.includes("Food 0/6") && m.includes("Torches 0/12")));
   world.command("wp set hill");
   await world.until(() => world.messages.some(m => m.includes("waypoint set: hill")));
   const dir = world.cwd + "/data/worlds/";

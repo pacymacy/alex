@@ -5,6 +5,7 @@ import { bedtime, furnishShelter } from "./bed.js";
 import { prospect } from "./prospect.js";
 import { stockAction, updateStock } from "./stock.js";
 import { stash, packRecoveryKit } from "./storage.js";
+import { reserveTargets } from "./targets.js";
 import { insideShelter, installGate, operateGate } from "./entrance.js";
 import { expandGarden, tendGarden, waitForHarvest } from "./garden.js";
 import { tendGrove } from "./grove.js";
@@ -21,14 +22,14 @@ const PERSONAS = ["default", "cave_dweller"];
 export const listPersonalities = () => [...PERSONAS];
 export const normalizePersonalityName = name => PERSONAS.includes(name) ? name : "default";
 function stageOf(ctx) {
-  const { shop, state, cave, policy, inv, core } = ctx;
+  const { shop, state, cave, targets, inv, core } = ctx;
   if (!cave) return !shop.hasPick ? "BASE-0" : !shop.stonePick ? "BASE-1" : !shop.ironPick ? "BASE-2" : "BASE-3";
   if (!core) return "CD-0";
-  if (!shop.furnace && !shop.count("furnace") || inv.food < (policy.minFoodReserve ?? 8) ||
-    shop.count("torch") < (policy.minTorchReserve ?? 32) ||
-    shop.count("coal") + shop.count("charcoal") < (policy.minCoalReserve ?? 12)) return "CD-1";
+  if (!shop.furnace && !shop.count("furnace") || inv.food < targets.food ||
+    shop.count("torch") < targets.torch ||
+    shop.count("coal") + shop.count("charcoal") < targets.fuel) return "CD-1";
   if (BRANCHES.some(name => state.waypoints[name]?.dimension !== dimensionOf(ctx.bot)) ||
-    !shop.ironPick || shop.count("iron_ingot") < (policy.minIronReserve ?? 12)) return "CD-2";
+    !shop.ironPick || shop.count("iron_ingot") < targets.iron) return "CD-2";
   return "CD-3";
 }
 
@@ -149,10 +150,7 @@ function chooseProject(ctx) {
   const { bot, area, home, inv, shop, cave, policy, underground, core, survey, state } = ctx;
   const choose = (...args) => select(ctx, ...args);
   const done = (id, label) => complete(area, id, label);
-  const foodTarget = cave ? policy.minFoodReserve ?? 8 : 6;
-  const torchTarget = cave ? policy.minTorchReserve ?? 32 : 12;
-  const ironTarget = cave ? policy.minIronReserve ?? 12 : 4;
-  const fuelTarget = cave ? policy.minCoalReserve ?? 12 : 4;
+  const { food: foodTarget, torch: torchTarget, iron: ironTarget, fuel: fuelTarget } = ctx.targets;
   const equipment = nextEquipmentUpgrade(bot);
   if (equipment) return choose("equip", "Equip gear", "Better protection is available.", plan("Equip " + equipment.item, equipment));
   const shelter = area.structures.find(s => s.id === "shelter");
@@ -384,7 +382,8 @@ export function buildAutonomyPlan(bot, state) {
   const underground = Math.floor(bot.entity.position.y) <= depth;
   const homeName = cave ? (core || underground ? "home_core" : "surface_entry_main") : "home";
   const home = waypoint(homeName) ?? area.anchor;
-  const ctx = { bot, state, area, inv, cave, policy, depth, underground, core, home };
+  const targets = reserveTargets(state.personality);
+  const ctx = { bot, state, area, inv, cave, policy, depth, underground, core, home, targets };
   if (cave) updateCave(ctx);
   reconcileRecords(bot, area);
   updateStock(area, inv);

@@ -10,6 +10,7 @@ import { recordSurvey } from "./resources.js";
 import { complete, recordResults } from "./objectives.js";
 import { inspectStructure } from "./builds.js";
 import { updateStock } from "./stock.js";
+import { supplyReport } from "./targets.js";
 import { dimensionOf, recordDeath } from "./memory.js";
 
 function report(error) {
@@ -41,6 +42,7 @@ export function startSession(bot, config, planner, memory, controls) {
   function observe(action, result) {
     state.area = memory.observe(bot, action, result);
     updateStock(state.area, memory.data.inventory.snapshot);
+    state.area.targets = supplyReport(bot, state, memory.data.inventory.snapshot);
   }
 
   function observeChanges() {

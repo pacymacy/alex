@@ -270,6 +270,44 @@ function renderChanges() {
   byId("more").hidden = matches.length <= changeLimit;
 }
 
+function renderGoals(report) {
+  byId("goal-lists").hidden = !report;
+  const ring = byId("target-ring");
+  ring.replaceChildren();
+  ring.hidden = !report;
+  if (!report) {
+    byId("profile").textContent = "Progress unavailable";
+    byId("goal-progress").textContent = "No saved target counts yet";
+    return;
+  }
+  byId("profile").textContent = format(report.profile) + " · Last observation";
+  let total = 0;
+  let reached = 0;
+  for (const group of ["pack", "tools", "home", "kit"]) {
+    const list = report[group];
+    const score = list.filter(goal => goal.have >= goal.need).length;
+    total += list.length;
+    reached += score;
+    byId(group + "-total").textContent = score + " / " + list.length + " met";
+    fill(group + "-goals", list.map(({ label, have, need, base }) => {
+      const card = element("div", undefined, "goal-row");
+      const status = have >= need ? "Met" : "Need " + (need - have);
+      card.append(element("strong", label), element("span", status, have >= need ? "met" : "pending"));
+      const bar = element("progress");
+      bar.max = need || 1;
+      bar.value = need ? Math.min(need, have) : 1;
+      bar.setAttribute("aria-label", label);
+      card.append(bar, element("code", have + " / " + need));
+      if (base) card.append(element("small", base + " in storage"));
+      return card;
+    }));
+  }
+  byId("goal-progress").textContent = reached + " of " + total + " goals met";
+  const fraction = total ? reached / total : 0;
+  ring.style.setProperty("--progress", Math.round(fraction * 360) + "deg");
+  ring.append(element("strong", Math.round(fraction * 100) + "%"));
+}
+
 function render() {
   const dimension = byId("dimension").value;
   const data = snapshot.data;
@@ -278,6 +316,7 @@ function render() {
   const inv = data.inventory?.snapshot ?? { items: {}, equipment: {}, tools: [] };
   const stats = area.stats ?? {};
   const goal = area.current;
+  renderGoals(area.targets);
   const order = area.stock;
   byId("target").hidden = !order;
   if (order) {

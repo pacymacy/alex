@@ -15,7 +15,7 @@ npm ci
 npm run journal -- --demo
 ```
 
-Open `data/journal-demo.html` in your browser. The demo uses a simulated world and the same project selector as the bot. Click a map marker, look up items in **Supplies**, or explore **Activity** to see how Alex reached the current goal.
+Open `data/journal-demo.html` in your browser. The demo uses a simulated world and the same project selector as the bot. Click a map marker, check **Goals**, look up items in **Supplies**, or explore **Activity** to see how Alex reached the current goal.
 
 ## Join a world
 
@@ -65,6 +65,7 @@ Only the configured owner can issue commands. Use public chat or whisper the bot
 | Command | What it does |
 | --- | --- |
 | `!alex status`, `!alex why`, `!alex stats` | Check health, current intent, action results and model budget |
+| `!alex needs` | See unmet equipment, supply, base and exploration targets, with carried and stored amounts |
 | `!alex journal`, `!alex builds`, `!alex garden` | Inspect milestones, building progress, workstations, crops and trees |
 | `!alex inv`, `!alex eq`, `!alex chests` | Check pack, gear wear and last observed chest contents |
 | `!alex find iron_ingot` | Look up carried, equipped and stored items or known block locations |

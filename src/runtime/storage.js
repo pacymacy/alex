@@ -2,6 +2,7 @@ import { disposable } from "../minecraft/inventory.js";
 import { point } from "./memory.js";
 import { complete, isBlocked } from "./objectives.js";
 import { plan } from "./resources.js";
+import { KIT, availableAtBase } from "./targets.js";
 
 const reserve = {
   cobblestone: 64, cobbled_deepslate: 64, stone: 32, dirt: 16, granite: 8, andesite: 8,
@@ -43,14 +44,8 @@ export function stash(ctx) {
 
 // Leave a pickaxe, lights and food at base. A deposit must leave enough in
 // the pack for the next expedition. Replenish the cache after a withdrawal.
-function availableAtBase(area, item) {
-  return area.chests.reduce((total, c) =>
-    c.checkedAt && !c.merged && !isBlocked(area, c) ? total + (c.items[item] ?? 0) : total, 0);
-}
-
 export function hasRecoveryKit(area) {
-  return availableAtBase(area, "stone_pickaxe") >= 1 && availableAtBase(area, "torch") >= 8 &&
-    availableAtBase(area, "bread") >= 3;
+  return Object.entries(KIT).every(([item, qty]) => availableAtBase(area, item) >= qty);
 }
 
 export function packRecoveryKit(ctx, foodTarget, torchTarget) {
@@ -67,13 +62,13 @@ export function packRecoveryKit(ctx, foodTarget, torchTarget) {
     const pick = shop.make("stone_pickaxe", { useStored: false });
     if (pick) return pick;
   }
-  const lights = 8 - stored("torch");
+  const lights = KIT.torch - stored("torch");
   if (lights > 0) {
     if (shop.count("torch") >= torchTarget + lights) return put("torch", lights);
     const torches = shop.make("torch", { useStored: false });
     if (torches) return torches;
   }
-  const bread = 3 - stored("bread");
+  const bread = KIT.bread - stored("bread");
   if (bread > 0) {
     if (shop.count("bread") >= bread && inv.food >= foodTarget + bread) return put("bread", bread);
     if (shop.count("wheat") >= 3 || shop.count("hay_block") || ctx.survey.find(["hay_block"], 20)) {

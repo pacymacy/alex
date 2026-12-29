@@ -68,6 +68,13 @@ function validChange(change) {
       ["head", "torso", "legs", "feet", "off-hand"].includes(slot) && itemName(pair?.previous) && itemName(pair?.next));
 }
 
+function validTargets(targets) {
+  return validName(targets?.profile) && ["pack", "home", "kit", "tools"].every(key =>
+    Array.isArray(targets[key]) && targets[key].every(row => typeof row?.label === "string" &&
+      Number.isSafeInteger(row.have) && row.have >= 0 && Number.isSafeInteger(row.need) && row.need >= 0 &&
+      (row.base === undefined || (Number.isSafeInteger(row.base) && row.base >= 0))));
+}
+
 function validRoute(route, maxLength = 64) {
   return validPosition(route?.entrance) && [0, 1, 2, 3].includes(route.direction) &&
     (!route.next || validPosition(route.next)) &&
@@ -117,6 +124,7 @@ export function validateMemory(data) {
         !area.chests.every(s => validPosition(s) && s.name === "chest" && validCounts(s.items) &&
           (!s.space || validCounts(s.space))) ||
         !area.structures.every(validStructure)) throw new Error("Invalid station, chest or structure");
+    if (area.targets !== undefined && !validTargets(area.targets)) throw new Error("Invalid supply targets");
     if (area.changes !== undefined && (!Array.isArray(area.changes) || area.changes.length > 80 ||
         !area.changes.every(validChange))) throw new Error("Invalid inventory change history");
     if (!area.blocked.every(validPosition) || !area.resources.every(p => validPosition(p) && validName(p.name)) ||
