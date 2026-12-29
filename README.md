@@ -17,6 +17,8 @@ npm run journal -- --demo
 
 Open `data/journal-demo.html` in your browser. The demo uses a simulated world and the same project selector as the bot. Click a map marker, check **Goals**, look up items in **Supplies**, or explore **Activity** to see how Alex reached the current goal.
 
+See the [mobile goals view](docs/goals.png) and the [route from a two-trip mining test](docs/expedition.png). The mine profile lets you select any recorded step and see its coordinates, including levels that overlap on the map.
+
 ## Join a world
 
 Use a private test world where you have permission to run bots and change the terrain. Alex actively mines, harvests and builds. Back up worlds you care about. It cannot reliably tell natural terrain from player construction.

@@ -66,7 +66,42 @@ npm install --prefix .local-test --ignore-scripts --no-audit flying-squid@1.12.0
 npm run test:independent
 ```
 
-This creates a temporary survival world with several oak trunks and an empty inventory. Alex receives a four-log supply target. Flying Squid controls block breaking, drop entities, movement updates and collection. The test compares the server inventory to the saved journal and checks that Alex recorded the request as complete. The test ends before crafting. Flying Squid is not vanilla Minecraft and can print sound-packet or deprecation warnings on this version.
+This creates a temporary survival world with several oak trunks and an empty inventory. Alex receives a four-log supply target. Flying Squid controls block breaking, drop entities, movement updates and collection. The test compares the server inventory to the saved journal and checks that Alex recorded the request as complete. It does not evaluate crafting. Flying Squid is a separate server implementation and can print sound-packet or deprecation warnings on this version.
+
+## Selected runs on December 29, 2026
+
+These are observations from individual runs on this branch. Timing depends on the machine and the fixture. The field, construction, cave, expedition and pickup checks used Minecraft Java protocol 1.20.4, a local planner and no model key.
+
+`npm run verify` passed on Node 22.24.0 and 24.22.3 at `653788a`. After the preflight update in `99f7e06`, a fresh GitHub checkout passed the same checks on Node 24 and the scenarios and unit tests passed again on Node 22. Each full run passed seven scenarios, 104 unit tests and 37 integration tests. Eight timing-sensitive client cases also passed in four consecutive runs. They cover owner cancellation and stock targets, threat interruption, respawn pickup, shelter gates, thunderstorms, shield use and delayed item metadata.
+
+| Run | Starting conditions and result |
+| --- | --- |
+| Field, six soil layers (`662a78c`) | Started empty, descended a 15-step quarry and finished with a stone pickaxe, installed chest and furnace, bread and torches. 203 seconds, 113 successful actions, zero failures. |
+| Dry field, four soil layers (`653788a`) | Started without water, harvested six wheat and ended with two loaves and eight torches. 191 seconds, 108 successful actions, zero failures. |
+| Uneven foundation (`653788a`) | Completed a gated shelter, then replaced a removed floor block. All 49 planned positions matched. 66 seconds, 54 successful actions, zero failures. |
+| Cave Dweller (`662a78c`) | Dug the workshop and both branches, then revisited both endpoints and the surface exit by waypoint. 124 seconds, 107 successful autonomous actions before the three owner-directed trips, zero failures. |
+| Diamond challenge (`8e929c8`) | Rejoined after the connection loss, went back for food, returned to the same mine and crafted a diamond pickaxe at camp. 741 seconds, 469 successful actions, zero failures, one dig cancelled by the disconnect. |
+| Flying Squid pickup (`653788a`) | The independent server and journal both showed four oak logs after four digs. This trial covered pickup only. |
+
+The diamond challenge took two trips, 311 digs and 17 torches on a 103-step route from Y 64 to Y −39. An earlier run before recipe batching took the same 741 seconds. The client made ten crafts in both runs. Batching cut the number of crafting decisions from ten to seven and total window openings from twelve to nine. The test stops as soon as the pickaxe is observed at base.
+
+[View the completed expedition in the journal](expedition.png). The selected step is a torch at Y −33. The shelter, nearby facilities and prior survey record were provided at the start of this test.
+
+### Duration tests
+
+Each row comes from the final report of a separate `--challenge` run. The build column identifies the branch revision used when it started. Runs overlapped and used separate temporary worlds. Successful actions exclude waits. Repairs count only when the replacement block in the world agrees with the recorded plan. Timeouts count as failures even if Alex later succeeds.
+
+| Build | Java protocol | Minutes | Successful actions | Timeouts | Repairs / breaks | Completed trail lights |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `0ac2b46` | 1.20.4 | 126 | 806 | 148 | 14 / 14 | 1 / 5 |
+| `d2a652c` | 1.21.4 | 110 | 776 | 1 | 12 / 12 | 5 / 5 |
+| `ffd5bec` | 1.21.8 | 77 | 611 | 2 | 8 / 8 | 5 / 5 |
+| `be3c7b5` | 1.20.4 | 56 | 527 | 1 | 6 / 6 | 5 / 5 |
+| `bd6b60c` | 1.21.8 | 37 | 439 | 0 | 4 / 4 | 5 / 5 |
+
+The 126-minute run exposed a repeated failure when trying to place torches on two-block pillars from flat ground. All 148 timeouts were in that step. Commit `e70900a` shortened the posts by one block, and a dedicated integration case now verifies the placement angle. The later runs used the shorter posts. Occasional travel and mining timeouts still occurred. These tests are evidence of progress and recovery under the scripted conditions. The mob fixture does not simulate combat damage.
+
+The four runs lasting 37 to 110 minutes totalled 280 client minutes. They recorded 2,353 successful actions, four timeouts (three surveys and one trip for wood), all 30 shelter repairs and no deaths. The fixture removed pickaxes, food supplies and torches from the pack in each run. Each client retrieved bread, a stone pickaxe and torches, crafted a replacement iron pickaxe and replenished the emergency kit. All four saved worlds loaded in the journal and showed 24 mapped sectors, a completed 24-torch request, iron armor, a shield and a restocked chest.
 
 ## Where to change behavior
 
