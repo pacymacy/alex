@@ -29,7 +29,8 @@ export function digRisk(bot, pos, area) {
   }
   if (area?.garden?.some(p => samePoint(p, pos.offset(0, 1, 0)))) return "Garden soil";
   if (area?.grove?.some(p => samePoint(p, pos.offset(0, 1, 0)))) return "Tree plot soil";
-  for (const route of [area?.mine, area?.quarry]) {
+  if (area?.cave?.room?.cells.some(cell => samePoint(cell, pos.offset(0, 1, 0)))) return "Workshop floor";
+  for (const route of [area?.mine, area?.quarry, area?.cave, ...Object.values(area?.cave?.branches ?? {})]) {
     if (route && [route.entrance, ...route.route, route.next].some(p =>
       samePoint(p, pos.offset(0, 1, 0)))) return "Mine staircase support";
   }

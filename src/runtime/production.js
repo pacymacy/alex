@@ -38,10 +38,12 @@ export function production(ctx) {
   const counts = inv.items;
   const count = key => counts[key] ?? 0;
   const has = (names, qty = 1) => names.some(name => count(name) >= qty);
-  const station = name => nearestKnown(bot, area.stations, s => s.name === name && !isBlocked(area, s));
+  const local = pos => !ctx.cave || !ctx.core || !area.cave ||
+    Math.hypot(pos.x - ctx.core.x, pos.y - ctx.core.y, pos.z - ctx.core.z) < 5;
+  const station = name => nearestKnown(bot, area.stations, s => s.name === name && local(s) && !isBlocked(area, s));
   const table = station("crafting_table");
   const furnace = station("furnace");
-  const chest = nearestKnown(bot, area.chests, c => !c.merged && !isBlocked(area, c));
+  const chest = nearestKnown(bot, area.chests, c => local(c) && !c.merged && !isBlocked(area, c));
   const nearHome = bot.entity.position.distanceTo(home) < 6;
   const hasPick = Object.keys(counts).some(name => name.endsWith("_pickaxe") && !name.startsWith("golden_"));
   const stonePick = has(["stone_pickaxe", "iron_pickaxe", "diamond_pickaxe", "netherite_pickaxe"]);

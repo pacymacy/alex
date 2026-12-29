@@ -94,6 +94,26 @@ const SAFE_TERRAIN = new Set(["stone", "deepslate", "tuff", "dirt", "grass_block
   "granite", "andesite", "diorite", "calcite", "coal_ore", "iron_ore",
   "deepslate_coal_ore", "deepslate_iron_ore"]);
 
+// Inspect the whole column first so clearing the upper block cannot commit
+// Alex to a step with an unsafe floor, unsupported tool or unknown material.
+export function excavation(bot, area, dest, height = 2) {
+  const below = bot.blockAt(dest.offset(0, -1, 0));
+  if (isBlocked(area, dest) || !solid(below) || !SAFE_TERRAIN.has(below.name)) return { blocked: true };
+  let next;
+  for (let dy = height - 1; dy >= 0; dy--) {
+    const block = bot.blockAt(dest.offset(0, dy, 0));
+    if (isAir(block)) continue;
+    if (!SAFE_TERRAIN.has(block?.name) || isBlocked(area, block.position) ||
+        digRisk(bot, block.position, area)) return { blocked: true };
+    const tools = block.harvestTools;
+    if (tools && Object.keys(tools).length && !bot.inventory.items().some(i => Object.hasOwn(tools, i.type))) {
+      return { blocked: true };
+    }
+    next ??= block;
+  }
+  return { next };
+}
+
 // Descend one step at a time. Never dig below Alex or step into an unseen hole.
 export function tunnelStep(bot, area, targetY, toward) {
   const origin = bot.entity.position.floored();
@@ -103,18 +123,9 @@ export function tunnelStep(bot, area, targetY, toward) {
   for (const adjacent of options) {
     if (toward && adjacent.distanceTo(toward) >= origin.distanceTo(toward)) continue;
     const dest = adjacent.offset(0, origin.y > targetY ? -1 : 0, 0);
-    if (isBlocked(area, dest)) continue;
-    const below = bot.blockAt(dest.offset(0, -1, 0));
-    if (!solid(below) || !SAFE_TERRAIN.has(below.name)) continue;
-    const cells = [adjacent.offset(0, 1, 0), adjacent];
-    if (dest.y !== adjacent.y) cells.push(dest);
-    const blocks = cells.map(p => bot.blockAt(p));
-    if (blocks.some(b => !isAir(b) && (!SAFE_TERRAIN.has(b?.name) ||
-        isBlocked(area, b.position) || digRisk(bot, b.position, area)))) continue;
-    const next = blocks.find(b => !isAir(b));
+    const { blocked, next } = excavation(bot, area, dest, dest.y === adjacent.y ? 2 : 3);
+    if (blocked) continue;
     if (!next) return travel("Step into the cleared passage", dest, 0);
-    const tools = next.harvestTools;
-    if (tools && Object.keys(tools).length && !bot.inventory.items().some(i => Object.hasOwn(tools, i.type))) continue;
     return plan("Clear staircase " + next.name, {
       type: "mine_block", position: point(next.position), block: next.name, timeoutMs: 8000
     });

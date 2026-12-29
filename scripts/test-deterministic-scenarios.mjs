@@ -62,6 +62,8 @@ function createBot({
     entity: {
       position: createVector(0, y, 0)
     },
+    health: 20,
+    food: 20,
     entities,
     time: { timeOfDay },
     game: { dimension: "minecraft:overworld" },

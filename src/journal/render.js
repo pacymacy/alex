@@ -50,6 +50,14 @@ function metric(label, count, max, accent) {
   return node;
 }
 
+function mineRoutes(area) {
+  const routes = [[area.mine, "Prospecting mine"], [area.quarry, "Stone quarry"], [area.cave, "Cave access"]];
+  for (const [name, path] of Object.entries(area.cave?.branches ?? {})) {
+    routes.push([path, format(name)]);
+  }
+  return routes.filter(([site]) => site);
+}
+
 function renderMap(area, dimension, here) {
   const places = [];
   if (here) places.push({ ...here, label: "Alex", color: "#b5482a" });
@@ -57,8 +65,7 @@ function renderMap(area, dimension, here) {
     if (wp.dimension === dimension) places.push({ ...wp, label: format(name), color: "#214239" });
   }
   for (const build of area.structures) places.push({ ...build, color: "#2b7856" });
-  for (const [site, name] of [[area.mine, "Mine"], [area.quarry, "Quarry"]]) {
-    if (!site) continue;
+  for (const [site, name] of mineRoutes(area)) {
     places.push({ ...site.entrance, label: name + " entrance", color: "#775246" });
     const end = site.route.at(-1);
     if (end) places.push({ ...end, label: name + " face", color: "#775246" });
@@ -110,8 +117,8 @@ function renderMap(area, dimension, here) {
     map.append(svg("circle", { cx: x(sector), cy: y(sector), r: Math.max(5, scale * 8), fill: "#88b186", opacity: 0.18 }));
     map.append(svg("circle", { cx: x(sector), cy: y(sector), r: 2, fill: "#7b9a7b" }));
   }
-  for (const site of [area.mine, area.quarry]) {
-    if (!site?.route.length) continue;
+  for (const [site] of mineRoutes(area)) {
+    if (!site.route.length) continue;
     const path = [site.entrance, ...site.route];
     map.append(svg("polyline", { points: path.map(p => x(p) + "," + y(p)).join(" "),
       fill: "none", stroke: "#775246", "stroke-width": 2, "stroke-dasharray": "4 3" }));
@@ -243,13 +250,14 @@ function render() {
   );
   renderMap(area, dimension, here);
   renderBuilds(area.structures);
-  if (!area.structures.length && (area.mine || area.quarry)) byId("builds").replaceChildren();
-  for (const [site, label] of [[area.mine, "Prospecting mine"], [area.quarry, "Stone quarry"]]) {
-    if (!site) continue;
+  const routes = mineRoutes(area);
+  if (!area.structures.length && routes.length) byId("builds").replaceChildren();
+  for (const [site, label] of routes) {
     const { route, lights, status, entrance } = site;
     const info = element("div", undefined, "detail");
     info.append(element("strong", label + " · " + format(status)),
       empty(route.length + " steps · " + lights.length + " lights · Y " + (route.at(-1) ?? entrance).y));
+    if (site.room) info.append(empty("Workshop space · " + format(site.room.status)));
     byId("builds").append(info);
   }
   fill("gear", Object.entries(inv.equipment).map(([slot, item]) =>

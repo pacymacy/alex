@@ -1,3 +1,4 @@
+import { BRANCHES, branch, descend, updateCave, workshop } from "./cave.js";
 import { recover } from "./recovery.js";
 import { bedtime, furnishShelter } from "./bed.js";
 import { prospect } from "./prospect.js";
@@ -13,7 +14,7 @@ import { newDimension, point, dimensionOf } from "./memory.js";
 import { complete, pursue, isBlocked, cooldown } from "./objectives.js";
 import { production } from "./production.js";
 import { beaconAt, planShelter, findSite, workOnStructure, inspectStructure } from "./builds.js";
-import { createSurvey, DIAMOND, plan, travel, reconcileRecords, tunnelStep } from "./resources.js";
+import { createSurvey, DIAMOND, plan, travel, reconcileRecords } from "./resources.js";
 
 const PERSONAS = ["default", "cave_dweller"];
 export const listPersonalities = () => [...PERSONAS];
@@ -25,7 +26,7 @@ function stageOf(ctx) {
   if (!shop.furnace && !shop.count("furnace") || inv.food < (policy.minFoodReserve ?? 8) ||
     shop.count("torch") < (policy.minTorchReserve ?? 32) ||
     shop.count("coal") + shop.count("charcoal") < (policy.minCoalReserve ?? 12)) return "CD-1";
-  if (!state.waypoints.mine_branch_alpha || !state.waypoints.mine_branch_beta ||
+  if (BRANCHES.some(name => state.waypoints[name]?.dimension !== dimensionOf(ctx.bot)) ||
     !shop.ironPick || shop.count("iron_ingot") < (policy.minIronReserve ?? 12)) return "CD-2";
   return "CD-3";
 }
@@ -99,25 +100,17 @@ function safety(ctx) {
   return threats.length ? null : recuperate(ctx);
 }
 
-function branch(ctx) {
-  const { state, core, area, bot } = ctx;
-  for (const [name, dx, dz] of [["mine_branch_alpha", 10, 0], ["mine_branch_beta", 0, 10]]) {
-    if (state.waypoints[name]) continue;
-    const pos = point({ x: core.x + dx, y: core.y, z: core.z + dz });
-    if (isBlocked(area, pos)) return tunnelStep(bot, area, Math.floor(core.y), pos);
-    return {
-      summary: "Survey " + name,
-      actions: [...travel("Survey", pos, 2).actions, ...mark(name).actions]
-    };
-  }
-  return null;
-}
-
 function surveyNext(ctx) {
   const { bot, area, home, shop, inv, cave, underground } = ctx;
-  if (cave && underground && shop.hasPick && inv.items.torch > 0) {
-    const next = tunnelStep(bot, area, Math.max(bot.game.minY + 12, Math.floor(home.y) - 6));
-    if (next) return next;
+  if (cave && underground && ctx.core) {
+    if (shop.stonePick && inv.items.torch >= 6 && inv.food >= 3 && inv.free >= 3 && bot.health >= 16) {
+      const next = branch(ctx);
+      if (next) return next;
+    }
+    const maintenance = bot.entity.position.distanceTo(home) > 4 && !isBlocked(area, home)
+      ? travel("Return to the workshop", home, 1)
+      : plan("Check supplies at the underground base", { type: "wait", ms: 1000 });
+    return { ...maintenance, maintenance: true };
   }
   area.surveyIndex ??= 0;
   // Sweep bounded rings instead of picking random destinations indefinitely.
@@ -152,7 +145,7 @@ function surveyNext(ctx) {
 }
 
 function chooseProject(ctx) {
-  const { bot, area, home, inv, shop, cave, policy, underground, core, depth, survey, state } = ctx;
+  const { bot, area, home, inv, shop, cave, policy, underground, core, survey, state } = ctx;
   const choose = (...args) => select(ctx, ...args);
   const done = (id, label) => complete(area, id, label);
   const foodTarget = cave ? policy.minFoodReserve ?? 8 : 6;
@@ -175,7 +168,7 @@ function chooseProject(ctx) {
       return goHome(ctx, "Surface trip time limit.");
     }
   } else area.surfaceSince = null;
-  const garden = tendGarden(ctx);
+  const garden = !(cave && underground && isNight(bot)) && tendGarden(ctx);
   if (garden) return choose("garden", "Grow food", "Maintain a renewable food supply.", garden);
   if (!cave && bot.food > 8) {
     const tree = tendGrove(ctx);
@@ -202,8 +195,20 @@ function chooseProject(ctx) {
       "Stock " + order.item.replaceAll("_", " ") + " " + order.progress + "/" + order.count,
       "Owner supply request.", action);
   }
+  if (cave && core && underground && area.cave) {
+    const build = workshop(ctx);
+    if (build) return choose(area.cave.room?.status === "clear" ? "workshop" : "chamber",
+      "Prepare the underground workshop", "Keep stations beside the exit aisle.", build);
+    if (area.cave.room?.status === "obstructed") {
+      return choose("chamber", "Check the workshop site", "A protected block or an unsafe floor is in the way.",
+        plan("Wait for the workshop site to clear", { type: "wait", ms: 1000 }));
+    }
+  }
   const stage = state.personality.stage;
-  if (stage === "CD-2" && shop.stonePick) {
+  if (cave && BRANCHES.every(name => state.waypoints[name]?.dimension === dimensionOf(bot))) {
+    done("branches", "Map both mine branches");
+  }
+  if (stage === "CD-2" && underground && shop.stonePick && inv.free >= 3 && bot.health >= 16 && inv.items.torch >= 4) {
     const route = branch(ctx);
     if (route) return choose("branches", "Map mine branches", "Establish two return routes.", route);
   }
@@ -231,10 +236,10 @@ function chooseProject(ctx) {
       const supplies = shop.planks(16);
       if (supplies) return choose("pack", "Pack for the descent", "Take wood below ground.", supplies);
     }
-    const step = tunnelStep(bot, area, depth);
+    const step = descend(ctx);
     if (step) return choose("descend", "Establish underground base", "Find lower ground.", step);
   }
-  if (cave && core && underground && shop.count("torch") > 0 && isDark(bot) &&
+  if (cave && core && underground && !area.cave && shop.count("torch") > 0 && isDark(bot) &&
       Date.now() - (area.lastLightAt ?? 0) > 30000 && bot.blockAt?.(bot.entity.position)?.light < 6) {
     return choose("illuminate", "Light the tunnel", "Keep a lit route home.",
       plan("Place a route torch", { type: "place_block", block: "torch" }));
@@ -339,6 +344,12 @@ function chooseProject(ctx) {
   }
   if (cave && core && !underground) return goHome(ctx, "Finish the surface trip.");
   const expedition = surveyNext(ctx);
+  if (cave && core && underground) {
+    if (expedition.maintenance) {
+      return choose("maintain", "Maintain the mine", "Check conditions before the next expedition.", expedition);
+    }
+    return choose("branches", "Map mine branches", "Look for exposed resources on short lit routes.", expedition);
+  }
   if (Object.keys(area.sectors ?? {}).length >= 24 && expedition.actions[0].type !== "survey") {
     done("survey", "Map the neighborhood");
     return choose("maintain", "Maintain base", "All sectors surveyed.", expedition);
@@ -352,14 +363,18 @@ export function buildAutonomyPlan(bot, state) {
   const inv = inventorySnapshot(bot);
   const cave = state.personality?.active === "cave_dweller";
   const policy = state.personality?.policy ?? {};
-  const depth = cave ? policy.undergroundBaseDepthTarget ?? 56 : 56;
-  const underground = bot.entity.position.y <= depth;
   const here = dimensionOf(bot);
   const waypoint = name => state.waypoints[name]?.dimension === here ? state.waypoints[name] : null;
   const core = waypoint("home_core");
+  const entry = waypoint("surface_entry_main");
+  const depth = cave ? (core ? Math.floor(core.y) : area.cave?.targetY ??
+    Math.max(policy.undergroundBaseDepthTarget ?? 56, Math.floor((entry ?? bot.entity.position).y) - 44,
+      (bot.game.minY ?? -64) + 12)) : 56;
+  const underground = Math.floor(bot.entity.position.y) <= depth;
   const homeName = cave ? (core || underground ? "home_core" : "surface_entry_main") : "home";
   const home = waypoint(homeName) ?? area.anchor;
   const ctx = { bot, state, area, inv, cave, policy, depth, underground, core, home };
+  if (cave) updateCave(ctx);
   reconcileRecords(bot, area);
   updateStock(area, inv);
   ctx.survey = createSurvey(bot, area);
@@ -385,6 +400,15 @@ export function buildAutonomyPlan(bot, state) {
     return rest;
   }
   const next = urgent ?? chooseProject(ctx);
+  if (!urgent && cave && core && underground && isNight(bot)) {
+    const action = next.actions[0];
+    const target = action.position ?? action.table ?? (action.type === "goto_waypoint" ? waypoint(action.name) : action);
+    if (target?.y > core.y + 2) {
+      const wait = plan("Stay below ground until daylight", { type: "wait", ms: 1000 });
+      area.current.next = wait.summary;
+      return { ...wait, objective: next.objective };
+    }
+  }
   const threat = state.safetyEnabled !== false && routeThreat(bot, next.actions[0], state);
   if (threat) {
     const hold = plan("Wait for " + threat + " near the destination to clear", { type: "wait", ms: 1000 });

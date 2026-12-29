@@ -58,6 +58,23 @@ const validName = name => typeof name === "string" && /^[a-z0-9_]{1,80}$/.test(n
 const validCounts = counts => isRecord(counts) && Object.entries(counts).every(([name, count]) =>
   validName(name) && Number.isSafeInteger(count) && count >= 0);
 
+function validRoute(route) {
+  return validPosition(route?.entrance) && [0, 1, 2, 3].includes(route.direction) &&
+    (!route.next || validPosition(route.next)) &&
+    [route.route, route.lights].every(list => Array.isArray(list) && list.length <= 64 && list.every(validPosition));
+}
+
+function validCave(route) {
+  if (!validRoute(route) || !Number.isInteger(route.targetY) || !isRecord(route.branches)) return false;
+  for (const [name, line] of Object.entries(route.branches)) {
+    if (!["mine_branch_alpha", "mine_branch_beta"].includes(name) || !validRoute(line)) return false;
+  }
+  const cells = route.room?.cells;
+  if (!route.room) return true;
+  return Array.isArray(cells) && cells.length === 9 && cells.every(validPosition) &&
+    ["crafting_table", "chest", "furnace", "torch"].every(name => cells.some(c => c.name === name));
+}
+
 function validStructure(structure) {
   if (!validPosition(structure) || !validName(structure.id) || !Array.isArray(structure.blocks) ||
       typeof structure.label !== "string" || !structure.blocks.length) return false;
@@ -99,13 +116,9 @@ export function validateMemory(data) {
         (area.lastDeath && !validPosition(area.lastDeath)) || (area.anchor && !validPosition(area.anchor))) {
       throw new Error("Invalid map or garden data");
     }
-    for (const mine of [area.mine, area.quarry]) {
-      if (mine && (!validPosition(mine.entrance) ||
-          (mine === area.mine && !Number.isInteger(mine.targetY)) ||
-          ![0, 1, 2, 3].includes(mine.direction) || (mine.next && !validPosition(mine.next)) ||
-          ![mine.route, mine.lights].every(list => Array.isArray(list) && list.every(validPosition)))) {
-        throw new Error("Invalid mine route");
-      }
+    if ((area.mine && (!validRoute(area.mine) || !Number.isInteger(area.mine.targetY))) ||
+        (area.quarry && !validRoute(area.quarry)) || (area.cave && !validCave(area.cave))) {
+      throw new Error("Invalid mine route");
     }
     if ((area.retries && !Array.isArray(area.retries)) ||
         (area.current && !isRecord(area.current)) ||

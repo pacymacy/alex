@@ -4,6 +4,7 @@ import { listPersonalities } from "./autonomy.js";
 import { inspectStructure } from "./builds.js";
 import { describeObjective } from "./objectives.js";
 import { normalizeWaypointName } from "./waypoints.js";
+import { dimensionOf } from "./memory.js";
 import { STOCK_ITEMS, stockStatus, updateStock } from "./stock.js";
 
 const coords = p => [p.x, p.y, p.z].map(Math.floor).join(",");
@@ -138,6 +139,8 @@ export async function handleCommand(runtime, text, reply) {
         ...area.structures.filter(s => s.bed).map(s => `${s.bed.name} @${coords(s.bed)} nights=${s.bed.nights}`),
         ...(area.mine ? [`Mine @${coords(area.mine.entrance)} ${area.mine.route.length} steps, ${area.mine.lights.length} lights, ${area.mine.status}`] : []),
         ...(area.quarry ? [`Quarry @${coords(area.quarry.entrance)} ${area.quarry.route.length} steps, ${area.quarry.lights.length} lights, ${area.quarry.status}`] : []),
+        ...(area.cave ? [`Cave @${coords(area.cave.entrance)} ${area.cave.route.length} steps, ${area.cave.status}`,
+          ...Object.entries(area.cave.branches).map(([id, path]) => `${id} ${path.route.length}/10, ${path.status}`)] : []),
         ...area.stations.map(s => `${s.name} @${coords(s)}`), ...area.chests.map(s => `chest @${coords(s)}`)]);
     case "goal":
     case "mission":
@@ -197,8 +200,13 @@ export async function handleCommand(runtime, text, reply) {
       if (["del", "delete", "rm"].includes(sub)) return manual({ type: "delete_waypoint", name }, "waypoint deleted: " + name, reply);
       return reply(HELP.wp);
     }
-    case "home":
-      return manual({ type: "goto_waypoint", name: state.waypoints.home_core ? "home_core" : "home", timeoutMs: 45000 }, "arrived home", reply);
+    case "home": {
+      const choices = state.personality.active === "cave_dweller"
+        ? ["home_core", "surface_entry_main", "home"] : ["home", "home_core", "surface_entry_main"];
+      const target = choices.find(key => state.waypoints[key]?.dimension === dimensionOf(bot));
+      if (!target) return reply("No home in this dimension.");
+      return manual({ type: "goto_waypoint", name: target, timeoutMs: 45000 }, "arrived home", reply);
+    }
     case "come": {
       const pos = bot.players[config.ownerUsername]?.entity?.position;
       if (!pos) return reply("owner not visible");

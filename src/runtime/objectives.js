@@ -91,7 +91,8 @@ export function recordResults(area, plan, results, source = "auto", botPosition)
       const shelter = area.structures.find(s => samePoint(s.gate, action.position));
       if (shelter) shelter.gate.open = action.open;
     }
-    const tunnel = action.mineLight ? area.mine : action.quarryLight ? area.quarry : null;
+    const tunnel = action.mineLight ? area.mine : action.quarryLight ? area.quarry :
+      action.caveLight === "workshop" ? area.cave : area.cave?.branches[action.caveLight];
     if (result.ok && tunnel && !tunnel.lights.some(p => samePoint(p, action.position))) {
       tunnel.lights.push(point(action.position));
     }
