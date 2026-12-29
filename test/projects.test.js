@@ -164,3 +164,40 @@ test("safety checks take priority over a multi-step project", () => {
   sim.bot.entities = {};
   assert.equal(buildAutonomyPlan(sim.bot, sim.state).objective, plan.objective);
 });
+
+test("Cave Dweller clears headroom before each descent and reaches its base depth", () => {
+  const sim = simulation({ wooden_pickaxe: 1, oak_planks: 20, stick: 6 }, "cave_dweller");
+  const heights = [];
+  for (let i = 0; i < 50 && !sim.state.waypoints.home_core; i++) {
+    const old = sim.bot.entity.position;
+    const { actions: [action] } = sim.step();
+    if (action.type === "mine_block") assert.notEqual(action.position.x, old.x);
+    const pos = sim.bot.entity.position;
+    heights.push(pos.y);
+    assert.ok(old.y - pos.y <= 1);
+    assert.equal(sim.bot.blockAt(pos).name, "air");
+    assert.equal(sim.bot.blockAt(pos.offset(0, 1, 0)).name, "air");
+    assert.equal(sim.bot.blockAt(pos.offset(0, -1, 0)).boundingBox, "block");
+  }
+  assert.equal(heights.at(-1), 56);
+  assert.equal(sim.state.waypoints.home_core.y, 56);
+  assert.equal(sim.state.waypoints.surface_entry_main.y, 64);
+});
+
+test("Cave Dweller abandons a planned direction when lava borders the cut", () => {
+  const sim = simulation({ wooden_pickaxe: 1, oak_planks: 16 }, "cave_dweller");
+  sim.step();
+  sim.put(new Vec3(2, 63, 0), "lava");
+  const next = sim.step().actions[0];
+  assert.equal(next.position.z, 1);
+});
+
+test("a nearly exhausted pickaxe triggers a spare before more mining", () => {
+  const sim = simulation({ wooden_pickaxe: 1, stick: 2, cobblestone: 4, crafting_table: 1 });
+  const items = sim.bot.inventory.items;
+  sim.bot.inventory.items = () => items().map(i => ({ ...i, durabilityUsed: i.maxDurability - 4 }));
+  sim.step();
+  const next = sim.step();
+  assert.equal(next.objective, "spare");
+  assert.equal(next.actions[0].item, "stone_pickaxe");
+});

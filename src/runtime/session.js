@@ -5,6 +5,7 @@ import { buildObservation } from "../minecraft/observe.js";
 import { failure, stopControls } from "../minecraft/steps.js";
 import { buildAutonomyPlan, listPersonalities } from "./autonomy.js";
 import { handleCommand, personality } from "./commands.js";
+import { recordSurvey } from "./resources.js";
 import { recordResults } from "./objectives.js";
 import { dimensionOf, recordDeath } from "./memory.js";
 
@@ -67,6 +68,9 @@ export function startSession(bot, config, planner, memory) {
     });
     state.lastResults = results;
     recordResults(area, plan, results, source);
+    if (plan.actions[0].type === "survey" && results[0]?.ok && !signal.aborted) {
+      recordSurvey(bot, area, plan.actions[0].sector);
+    }
     console.log(`[alex] #${state.tickCount} ${state.personality.stage} ${state.lastPlanSummary.slice(0, 140)} ${results.map(r => r.type + "=" + r.reasonCode).join(" ")}`);
     return results;
   }

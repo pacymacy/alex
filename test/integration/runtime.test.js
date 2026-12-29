@@ -133,3 +133,55 @@ test("food consumption happens before work and the menu stays responsive", async
   world.command("status");
   await world.until(() => world.messages.some(m => m.includes("food=20")));
 });
+
+test("death records a dimension-aware waypoint and Alex can act after respawn", async t => {
+  const world = await startWorld(t);
+  world.command("pause");
+  await world.until(() => world.messages.some(m => m.includes("[alex] paused")));
+  await world.respawn({ x: 1.5, y: 64, z: 1.5 });
+  await world.until(() => world.output.split("Spawned as").length === 3);
+  world.command("wp info last_death");
+  await world.until(() => world.messages.some(m => m.includes("last_death @8,64,8 overworld")));
+  world.command("wp set after");
+  await world.until(() => world.messages.some(m => m.includes("waypoint set: after")));
+  const dir = world.cwd + "/data/worlds/";
+  const [file] = await readdir(dir);
+  const data = JSON.parse(await readFile(dir + file, "utf8"));
+  assert.equal(data.deaths, 1);
+  assert.equal(data.waypoints.after.x, 1.5);
+});
+
+test("Alex stores surplus in its newly installed chest", async t => {
+  const world = await startWorld(t);
+  const { scriptedWorld } = await import("../support/protocol-world.js");
+  const fixture = scriptedWorld(world);
+  fixture.give("stone_pickaxe");
+  fixture.give("chest");
+  fixture.give("coal", 60);
+  await world.until(() => world.output.includes("store_items=OK"), 12000);
+  const [chest] = fixture.containers.values();
+  assert.equal(chest.find(i => i?.name === "coal").count, 36);
+  assert.equal(fixture.inventory.find(i => i?.name === "coal").count, 24);
+  world.command("chests");
+  await world.until(() => world.messages.some(m => m.includes("coal x36")));
+});
+
+test("Cave Dweller digs and walks down a three-step staircase before marking home", async t => {
+  const world = await startWorld(t, {
+    autonomy: { personality: { active: "cave_dweller" } },
+    personalities: { cave_dweller: { undergroundBaseDepthTarget: 61 } }
+  });
+  const { scriptedWorld } = await import("../support/protocol-world.js");
+  const fixture = scriptedWorld(world);
+  fixture.give("stone_pickaxe");
+  fixture.give("oak_planks", 16);
+  for (let x = 7; x <= 14; x++) {
+    for (let y = 59; y <= 63; y++) fixture.setBlock({ x, y, z: 8 }, "stone");
+  }
+  await world.until(() => world.output.includes("Mark home_core set_waypoint=OK"), 30000);
+  assert.equal(Math.floor(world.position.y), 61);
+  assert.ok(fixture.stats.digs >= 6);
+  assert.equal(fixture.blocks.get("11,60,8"), "stone");
+  world.command("wp info home_core");
+  await world.until(() => world.messages.some(m => m.includes("home_core @11,61,8")));
+});

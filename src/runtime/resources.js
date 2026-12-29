@@ -110,3 +110,15 @@ export function tunnelStep(bot, area, targetY, toward) {
   }
   return null;
 }
+
+export function recordSurvey(bot, area, sector) {
+  if (!Number.isInteger(sector) || sector < 0 || sector >= 24) return;
+  const survey = createSurvey(bot, area);
+  const resources = [];
+  for (const names of [LOGS, COAL, IRON, DIAMOND, ["melon", "hay_block"]]) {
+    const block = survey.find(names, 12);
+    if (block) resources.push(block.name);
+  }
+  area.sectors ??= {};
+  area.sectors[sector] = { ...point(bot.entity.position), at: Date.now(), resources };
+}

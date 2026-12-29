@@ -119,7 +119,7 @@ function branch(ctx) {
   for (const [name, dx, dz] of [["mine_branch_alpha", 10, 0], ["mine_branch_beta", 0, 10]]) {
     if (state.waypoints[name]) continue;
     const pos = point({ x: core.x + dx, y: core.y, z: core.z + dz });
-    if (isBlocked(area, pos)) return tunnelStep(bot, area, core.y, pos);
+    if (isBlocked(area, pos)) return tunnelStep(bot, area, Math.floor(core.y), pos);
     return {
       summary: "Survey " + name,
       actions: [...travel("Survey", pos, 2).actions, ...mark(name).actions]
@@ -130,7 +130,7 @@ function branch(ctx) {
 
 function surveyNext(ctx) {
   const { bot, area, home, shop, inv, cave, underground } = ctx;
-  if (cave && underground && shop.hasPick) {
+  if (cave && underground && shop.hasPick && inv.items.torch > 0) {
     const next = tunnelStep(bot, area, Math.max(bot.game.minY + 12, Math.floor(home.y) - 6));
     if (next) return next;
   }
@@ -141,12 +141,14 @@ function surveyNext(ctx) {
     const radius = 12 + Math.floor(i / 8) * 12;
     const angle = i * Math.PI / 4;
     const pos = point({ x: home.x + radius * Math.cos(angle), y: home.y, z: home.z + radius * Math.sin(angle) });
-    if (isBlocked(area, pos)) {
+    const visited = area.sectors?.[i];
+    if (isBlocked(area, pos) || (visited && Date.now() - visited.at < 600000 &&
+        Math.hypot(pos.x - bot.entity.position.x, pos.z - bot.entity.position.z) > 4)) {
       area.surveyIndex++;
       continue;
     }
     if (Math.hypot(pos.x - bot.entity.position.x, pos.z - bot.entity.position.z) > 4) {
-      return plan("Scout sector " + (i + 1), { type: "survey", ...pos, radius: 3, timeoutMs: 18000 });
+      return plan("Scout sector " + (i + 1), { type: "survey", sector: i, ...pos, radius: 3, timeoutMs: 18000 });
     }
     area.surveyIndex++;
     if (shop.stonePick && inv.items.torch > 4 && (inv.items.cobblestone ?? 0) >= 2 &&
@@ -160,6 +162,7 @@ function surveyNext(ctx) {
       }
     }
   }
+  if (bot.entity.position.distanceTo(home) > 5 && !isBlocked(area, home)) return travel("Return with survey results", home);
   return plan("Rest while routes clear", { type: "wait", ms: 1000 });
 }
 
@@ -178,7 +181,13 @@ function chooseProject(ctx) {
   const storage = stash(ctx);
   if (storage) return choose("storage", "Organize supplies", "Keep room for drops.", storage);
   if (bot.entity.position.distanceTo(home) > 55) return goHome(ctx, "Reached the exploration boundary.");
-  const garden = tendGarden(ctx, inv.food < foodTarget);
+  if (cave && core && !underground) {
+    area.surfaceSince ??= Date.now();
+    if (Date.now() - area.surfaceSince >= (policy.maxSurfaceMinutesPerTrip ?? 6) * 60000) {
+      return goHome(ctx, "Surface trip time limit.");
+    }
+  } else area.surfaceSince = null;
+  const garden = tendGarden(ctx, inv.food < foodTarget && bot.food > 6);
   if (garden) return choose("garden", "Grow food", "Maintain a renewable food supply.", garden);
   if (inv.food >= foodTarget) done("food", "Stock food");
   else {
@@ -206,16 +215,40 @@ function chooseProject(ctx) {
     const tool = shop.make("wooden_pickaxe");
     if (tool) return choose("pick", "Obtain a pickaxe", "Unlock stone mining.", tool);
   }
+  const picks = inv.tools.filter(t => t.name.endsWith("_pickaxe"));
+  if (picks.length && picks.every(t => t.uses <= 6)) {
+    const spare = shop.make("stone_pickaxe") ?? shop.make("wooden_pickaxe");
+    if (spare) return choose("spare", "Make a spare pickaxe", "Mining tools almost worn out.", spare);
+  }
+  if (cave && !core && !underground && shop.hasPick) {
+    // Pack wood before the descent. Don't excavate stone from the staircase
+    // floor for upgrades until Alex has reached the intended base level.
+    const planks = Object.entries(inv.items).filter(([k]) => k.endsWith("_planks")).reduce((n, [, c]) => n + c, 0);
+    if (planks < 16) {
+      const supplies = shop.planks(16);
+      if (supplies) return choose("pack", "Pack for the descent", "Take wood below ground.", supplies);
+    }
+    const step = tunnelStep(bot, area, depth);
+    if (step) return choose("descend", "Establish underground base", "Find lower ground.", step);
+  }
+  if (cave && core && underground && shop.count("torch") > 0 && isDark(bot) &&
+      Date.now() - (area.lastLightAt ?? 0) > 30000 && bot.blockAt?.(bot.entity.position)?.light < 6) {
+    return choose("illuminate", "Light the tunnel", "Keep a lit route home.",
+      plan("Place a route torch", { type: "place_block", block: "torch" }));
+  }
   if (shop.stonePick) done("stone", "Reach stone tools");
   else if (shop.hasPick) {
     const stone = shop.make("stone_pickaxe");
     if (stone) return choose("stone", "Reach stone tools", "Unlock iron ore.", stone);
+    if (!cave && bot.entity.position.y > home.y - 4 && bot.entity.position.distanceTo(home) < 14) {
+      // If no stone is exposed, start a shallow staircase away from the camp.
+      const quarry = point({ x: home.x + 5, y: home.y, z: home.z });
+      const step = bot.entity.position.distanceTo(home) < 3 && !isBlocked(area, quarry)
+        ? travel("Find a quarry site", quarry, 1)
+        : tunnelStep(bot, area, Math.floor(home.y) - 4);
+      if (step) return choose("stone", "Reach stone tools", "Look below the topsoil.", step);
+    }
   }
-  if (cave && !core && !underground && shop.hasPick) {
-    const step = tunnelStep(bot, area, depth);
-    if (step) return choose("descend", "Establish underground base", "Find lower ground.", step);
-  }
-
   if (shop.chest) done("chest", "Install storage");
   else if (!area.chests.length && shop.hasPick) {
     const next = shop.setup("chest");
@@ -275,13 +308,28 @@ function chooseProject(ctx) {
   }
   const expand = tendGarden(ctx, true);
   if (expand) return choose("garden", "Grow food", "Plant crops beside water.", expand);
+  if (shop.stonePick && !shop.has(["stone_axe", "iron_axe", "diamond_axe", "netherite_axe"])) {
+    const axe = shop.make("stone_axe");
+    if (axe) return choose("axe", "Craft an axe", "Speed up future wood trips.", axe);
+  } else if (shop.stonePick) done("axe", "Craft an axe");
   if (shop.ironPick && !shop.has(["diamond_pickaxe", "netherite_pickaxe"])) {
     const next = shop.count("diamond") >= 3 ? shop.make("diamond_pickaxe") : survey.mine(DIAMOND);
     if (next) return choose("diamond", "Reach diamond tools", "Upgrade the mining kit.", next);
   } else if (shop.ironPick) done("diamond", "Reach diamond tools");
 
+  if (cave && core && underground && inv.food < foodTarget && !isNight(bot) &&
+      state.waypoints.surface_entry_main && Date.now() >= (area.nextForageAt ?? 0)) {
+    area.nextForageAt = Date.now() + 180000;
+    return choose("forage", "Restock food", "Visit the surface during daylight.",
+      plan("Use the main exit", { type: "goto_waypoint", name: "surface_entry_main", radius: 2 }));
+  }
   if (cave && core && !underground) return goHome(ctx, "Finish the surface trip.");
-  return choose("survey", "Explore nearby terrain", "Look for missing resources.", surveyNext(ctx));
+  const expedition = surveyNext(ctx);
+  if (Object.keys(area.sectors ?? {}).length >= 24 && expedition.actions[0].type !== "survey") {
+    done("survey", "Map the neighborhood");
+    return choose("maintain", "Maintain base", "All sectors surveyed.", expedition);
+  }
+  return choose("survey", "Explore nearby terrain", "Look for missing resources.", expedition);
 }
 
 export function buildAutonomyPlan(bot, state) {

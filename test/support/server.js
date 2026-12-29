@@ -29,7 +29,7 @@ function flatChunk() {
   return chunk.dump();
 }
 
-export async function startWorld(t, overrides = {}) {
+export async function startWorld(t, overrides = {}, { radius = 1 } = {}) {
   const cwd = await mkdtemp(join(tmpdir(), "alex-test-"));
   const server = protocol.createServer({
     host: "127.0.0.1", port: 0, "online-mode": false, version
@@ -93,6 +93,18 @@ export async function startWorld(t, overrides = {}) {
     health(health = 20, food = 20) {
       client.write("update_health", { health, food, foodSaturation: 0 });
     },
+    async respawn(position = spawnPoint) {
+      const command = once(client, "client_command", { signal: AbortSignal.timeout(6000) });
+      world.health(0);
+      await command;
+      client.write("respawn", {
+        dimension: "minecraft:overworld", worldName: "minecraft:overworld",
+        hashedSeed: 0n, gamemode: 0, previousGamemode: 0, isFlat: true,
+        isDebug: false, portalCooldown: 0, copyMetadata: true
+      });
+      world.teleport(position);
+      world.health();
+    },
     slot(slot, name, count = 1) {
       const item = name ? new Item(data.itemsByName[name].id, count) : null;
       client.write("set_slot", { windowId: 0, stateId: 1, slot, item: Item.toNotch(item) });
@@ -110,8 +122,8 @@ export async function startWorld(t, overrides = {}) {
   };
   client.write("login", { ...data.loginPacket, entityId: client.id, gameMode: 0, isFlat: true });
   const chunkData = flatChunk();
-  for (let x = -1; x <= 1; x++) {
-    for (let z = -1; z <= 1; z++) {
+  for (let x = -radius; x <= radius; x++) {
+    for (let z = -radius; z <= radius; z++) {
       client.write("map_chunk", {
         x, z, heightmaps: nbt.comp({}), chunkData, blockEntities: [],
         skyLightMask: [], blockLightMask: [], emptySkyLightMask: [], emptyBlockLightMask: [],

@@ -102,13 +102,18 @@ export async function useFurnace(bot, action, area, steps) {
       await steps.do(() => window.takeOutput());
     }
     const items = bot.inventory.items();
-    const fuel = items.find(i => ["coal", "charcoal"].includes(i.name));
     const input = items.find(i => i.name === action.item);
-    if (!window.inputItem() && input && SMELTS[input.name] && (window.fuelItem() || fuel || window.fuel > 0)) {
-      await steps.do(() => window.putInput(input.type, input.metadata, Math.min(8, input.count)));
+    const charcoal = (input ?? window.inputItem())?.name.endsWith("_log");
+    const fuel = items.find(i => ["coal", "charcoal"].includes(i.name)) ??
+      (charcoal ? items.find(i => i.name.endsWith("_planks") && !/^(crimson|warped)_/.test(i.name)) : null);
+    const woodFuel = fuel?.name.endsWith("_planks");
+    const capacity = woodFuel ? Math.floor(fuel.count * 1.5) : 8;
+    if (!window.inputItem() && input && (SMELTS[input.name] || charcoal) && (window.fuelItem() || fuel || window.fuel > 0)) {
+      await steps.do(() => window.putInput(input.type, input.metadata, Math.min(8, input.count, capacity)));
     }
     if (window.inputItem() && !window.fuelItem() && !window.fuel && fuel) {
-      await steps.do(() => window.putFuel(fuel.type, fuel.metadata, 1));
+      const amount = woodFuel ? Math.min(fuel.count, Math.ceil(window.inputItem().count / 1.5)) : 1;
+      await steps.do(() => window.putFuel(fuel.type, fuel.metadata, amount));
     }
     if (action.item && !output && !window.inputItem()) {
       throw failure("NO_RECIPE", "Missing furnace input or fuel");

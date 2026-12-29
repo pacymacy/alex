@@ -25,7 +25,7 @@ export function newDimension() {
   };
 }
 
-function worldPath(config, directory) {
+export function worldPath(config, directory = "data") {
   const { host, port, username } = config.minecraft;
   // A custom id can follow a LAN save across changing ports.
   const key = JSON.stringify([username, config.worldId || [host.toLowerCase(), port]]);
@@ -101,7 +101,18 @@ export async function openMemory(config, directory = "data") {
     if (JSON.stringify(data.inventory?.snapshot) !== JSON.stringify(next)) {
       data.inventory = { at: Date.now(), snapshot: next };
     }
-    return area(dimensionOf(bot));
+    const dimension = dimensionOf(bot);
+    const pos = bot.entity?.position;
+    if (pos && [pos.x, pos.y, pos.z].every(Number.isFinite)) {
+      const current = {
+        dimension, ...point(pos), health: bot.health, food: bot.food,
+        day: bot.time?.day, timeOfDay: bot.time?.timeOfDay
+      };
+      if (JSON.stringify(data.location?.snapshot) !== JSON.stringify(current)) {
+        data.location = { at: Date.now(), snapshot: current };
+      }
+    }
+    return area(dimension);
   }
   return { file, data, area, observe, save };
 }

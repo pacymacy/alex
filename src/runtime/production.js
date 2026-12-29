@@ -110,14 +110,24 @@ export function production(ctx) {
   }
 
   function fuel() {
-    return retrieve(FUEL, 4) ?? (hasPick ? survey.mine(COAL, 24) : make("wooden_pickaxe"));
+    const source = retrieve(FUEL, 4) ?? (hasPick ? survey.mine(COAL, 24) : make("wooden_pickaxe"));
+    if (source || !furnace || furnace.batch) return source;
+    // In forest starts coal may be sealed underground. Make charcoal with
+    // planks, leaving stems and other non-flammable wood alone.
+    const logs = LOGS.filter(name => name.endsWith("_log"));
+    const wood = PLANKS.filter(name => !/^(crimson|warped)_/.test(name));
+    const input = logs.find(name => count(name));
+    if (!input) return retrieve(logs, 4) ?? survey.mine(logs, 28);
+    if (!has(wood)) return planks(4);
+    return plan("Make charcoal from " + input, { type: "smelt", item: input, position: point(furnace) });
   }
 
   function smelt(item) {
     if (!furnace) return setup("furnace");
     const batch = furnace.batch;
     if (batch && batch.checkAt > Date.now() && !batch.needsFuel) return null;
-    if ((!batch || batch.needsFuel) && !has(FUEL)) return fuel();
+    if (!batch && !has(FUEL)) return fuel();
+    if (batch?.needsFuel && !has(FUEL) && batch.checkAt > Date.now()) return fuel();
     return plan(batch ? "Check furnace output" : "Smelt " + item, {
       type: "smelt", position: point(furnace), item: batch ? undefined : item
     });

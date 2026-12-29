@@ -115,3 +115,21 @@ test("failed recipes cool down and do not monopolize every tick", () => {
   sim.state.area.retries[0].retryAfter = 0;
   assert.deepEqual(buildAutonomyPlan(sim.bot, sim.state).actions, next.actions);
 });
+
+test("planks can fuel charcoal when exposed coal is unavailable", async () => {
+  const { pos, area, items, bot, window } = workstation("furnace");
+  const logs = { name: "oak_log", type: 2, count: 8 };
+  const planks = { name: "oak_planks", type: 1, count: 2 };
+  items.push(logs, planks);
+  let input;
+  let fuel;
+  window.inputItem = () => input;
+  window.fuelItem = () => fuel;
+  window.outputItem = () => null;
+  window.putInput = async (type, meta, count) => { input = { ...logs, count }; };
+  window.putFuel = async (type, meta, count) => { fuel = { ...planks, count }; };
+  await useFurnace(bot, { position: pos, item: "oak_log" }, area, steps);
+  assert.equal(input.count, 3);
+  assert.equal(fuel.count, 2);
+  assert.equal(area.stations[0].batch.item, "oak_log");
+});

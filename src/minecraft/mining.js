@@ -21,7 +21,10 @@ const DIRECTIONS = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]];
 export function digRisk(bot, pos, area) {
   const feet = bot.entity.position.floored();
   if (pos.x === feet.x && pos.z === feet.z && pos.y < feet.y) return "Below Alex";
-  if (area?.structures.some(s => s.blocks.some(p => samePoint(p, pos)))) return "Part of a build";
+  if (area?.structures.some(s => s.blocks.some(p => samePoint(p, pos) || samePoint(p, pos.offset(0, 1, 0))))) {
+    return "Part of a build";
+  }
+  if (area?.garden?.some(p => samePoint(p, pos.offset(0, 1, 0)))) return "Garden soil";
   for (const [x, y, z] of DIRECTIONS) {
     const neighbor = bot.blockAt(pos.offset(x, y, z));
     if (!neighbor || ["lava", "water", "bubble_column"].includes(neighbor.name) ||
@@ -43,7 +46,13 @@ function harvestTool(bot, block) {
   const valid = items.filter(item => Object.hasOwn(tools, item.type));
   if (!valid.length) throw failure("NO_TOOL", "Missing harvest tool for " + block.name);
   const best = bot.pathfinder?.bestHarvestTool?.(block);
-  return valid.find(item => item === best) ?? valid[0];
+  const healthy = valid.filter(item => remainingUses(item) === null || remainingUses(item) > 5);
+  const candidates = healthy.length ? healthy : valid;
+  if (["stone", "deepslate"].includes(block.name)) {
+    const stone = candidates.find(item => item.name === "stone_pickaxe");
+    if (stone) return stone;
+  }
+  return candidates.find(item => item === best) ?? candidates[0];
 }
 
 export async function mineBlock(bot, action, area, steps) {
