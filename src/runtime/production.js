@@ -29,7 +29,7 @@ const RECIPES = {
   iron_helmet: { iron_ingot: 5 },
   diamond_pickaxe: { stick: 2, diamond: 3 }
 };
-const HAND = new Set(["crafting_table", "stick", "torch", "wheat", ...PLANKS]);
+const HAND = new Set(["crafting_table", "stick", "torch", "wheat", "bone_meal", ...PLANKS]);
 
 export function production(ctx) {
   const { bot, area, inv, survey, home } = ctx;

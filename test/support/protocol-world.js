@@ -11,7 +11,7 @@ const face = [[0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1], [-1, 0, 0], [1, 0, 0
 const types = { crafting_table: [12, 10], chest: [2, 27], furnace: [14, 3] };
 const drop = { stone: "cobblestone", coal_ore: "coal", iron_ore: "raw_iron", diamond_ore: "diamond" };
 
-export function scriptedWorld(world) {
+export function scriptedWorld(world, { seedDrops = 0 } = {}) {
   const { client, version } = world;
   const data = minecraftData(version);
   const Item = itemLoader(version);
@@ -84,7 +84,13 @@ export function scriptedWorld(world) {
     if (!block || (status !== 2 && !(instant && status === 0))) return;
     stats.digs++;
     setBlock(location, "air");
-    if (block === "short_grass" || block === "tall_grass") return;
+    if (block === "short_grass" || block === "tall_grass") {
+      if (seedDrops > 0) {
+        give("wheat_seeds");
+        seedDrops--;
+      }
+      return;
+    }
     give(drop[block] ?? block);
     if (block === "wheat") give("wheat_seeds", 2);
   });
@@ -100,6 +106,15 @@ export function scriptedWorld(world) {
       return;
     }
     const item = inventory[held];
+    if (location.y === 63 && !block && item?.name.endsWith("_hoe") && direction === 1) {
+      setBlock(location, "farmland");
+      return;
+    }
+    if (block === "wheat" && item?.name === "bone_meal") {
+      setBlock(location, "wheat", 7);
+      slot(held, item.name, item.count - 1);
+      return;
+    }
     if (block === "farmland" && item?.name === "wheat_seeds" && direction === 1) {
       setBlock({ ...location, y: location.y + 1 }, "wheat", 0);
       slot(held, item.name, item.count - 1);

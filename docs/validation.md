@@ -47,7 +47,8 @@ This creates a temporary survival world with several oak trunks and an empty inv
 | `src/index.js`, `src/runtime/session.js` | Startup, shutdown, event handling, interruption and serialized decisions |
 | `src/runtime/autonomy.js`, `objectives.js` | Project priority, completion, result tracking and retry limits |
 | `src/runtime/production.js`, `storage.js`, `stock.js` | Recipe dependencies, withdrawal, stockpiling and recovery supplies |
-| `src/runtime/resources.js`, `builds.js`, `entrance.js`, `garden.js`, `recovery.js` | Surveying, construction, crops, safe return and recovery plans |
+| `src/runtime/resources.js`, `prospect.js`, `builds.js`, `entrance.js` | Surveying, mines, construction and gates |
+| `src/runtime/garden.js`, `grove.js`, `recovery.js` | Crop cycles, tree replanting and item recovery |
 | `src/minecraft/` | Mineflayer actions, observations, movement constraints and server-side result checks |
 | `src/runtime/memory.js`, `waypoints.js` | World identity, validation, migration and ordered atomic writes |
 | `src/runtime/commands.js`, `src/llm/` | Owner controls and optional model planning |

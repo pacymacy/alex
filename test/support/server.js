@@ -26,7 +26,7 @@ function flatChunk(version, data) {
   return chunk.dump();
 }
 
-export async function startWorld(t, overrides = {}, { radius = 1, prepare, version = "1.20.4" } = {}) {
+export async function startWorld(t, overrides = {}, { radius = 1, prepare, version = "1.20.4", daylight = false } = {}) {
   const data = minecraftData(version);
   const Item = itemLoader(version);
   const cwd = await mkdtemp(join(tmpdir(), "alex-test-"));
@@ -137,8 +137,9 @@ export async function startWorld(t, overrides = {}, { radius = 1, prepare, versi
     for (let z = -radius; z <= radius; z++) {
       client.write("map_chunk", {
         x, z, heightmaps, chunkData, blockEntities: [],
-        skyLightMask: [], blockLightMask: [], emptySkyLightMask: [], emptyBlockLightMask: [],
-        skyLight: [], blockLight: []
+        // Y 64..79 is section 8 above -64, plus the border section.
+        skyLightMask: daylight ? [[0, 512]] : [], blockLightMask: [], emptySkyLightMask: [], emptyBlockLightMask: [],
+        skyLight: daylight ? [Buffer.alloc(2048, 255)] : [], blockLight: []
       });
     }
   }

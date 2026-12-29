@@ -49,13 +49,28 @@ export async function tendCrop(bot, action, steps) {
     await collect(bot, pos, "wheat_seeds", count, steps, previous);
     return;
   }
+  if (action.type === "fertilize") {
+    if (block?.name !== action.crop || mature(block)) throw failure("BLOCK_NOT_FOUND", "Crop changed");
+    const meal = bot.inventory.items().find(item => item.name === "bone_meal");
+    if (!meal) throw failure("UNKNOWN_ITEM", "Missing bone meal");
+    const before = itemCounts(bot.inventory.items()).bone_meal;
+    await steps.do(() => bot.equip(meal, "hand"));
+    await steps.do(() => bot.activateBlock(block));
+    if (!await steps.until(() => (itemCounts(bot.inventory.items()).bone_meal ?? 0) < before)) {
+      throw failure("PLACEMENT_FAILED", "Bone meal not applied");
+    }
+    return;
+  }
   if (action.type === "harvest") {
-    if (!mature(block)) throw failure("BLOCK_NOT_FOUND", "Plant no longer ripe");
-    const { food } = CROPS[block.name];
-    const count = itemCounts(bot.inventory.items())[food] ?? 0;
+    if (block?.name !== action.crop || !mature(block)) throw failure("BLOCK_NOT_FOUND", "Plant no longer ripe");
+    const { food, seed } = CROPS[block.name];
+    const before = itemCounts(bot.inventory.items());
     if (block.name === "sweet_berry_bush") await steps.do(() => bot.activateBlock(block));
     else await steps.do(() => bot.dig(block, true));
-    if (!await collect(bot, pos, food, count, steps, previous)) throw failure("NO_DROP", "Missing harvest");
+    if (!await collect(bot, pos, food, before[food] ?? 0, steps, previous)) throw failure("NO_DROP", "Missing harvest");
+    if (seed !== food && findDrop(bot, pos, [seed])) {
+      await collect(bot, pos, seed, before[seed] ?? 0, steps, previous);
+    }
     return;
   }
   const soilPos = pos.offset(0, -1, 0);

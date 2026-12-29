@@ -3,7 +3,7 @@ import { prospect } from "./prospect.js";
 import { stockAction, updateStock } from "./stock.js";
 import { stash, packRecoveryKit } from "./storage.js";
 import { insideShelter, installGate, operateGate } from "./entrance.js";
-import { tendGarden } from "./garden.js";
+import { expandGarden, tendGarden } from "./garden.js";
 import { tendGrove } from "./grove.js";
 import { inventorySnapshot, needsProtection, nextEquipmentUpgrade } from "../minecraft/inventory.js";
 import { behindGate, findNearbyHostiles, isDark, isNight, needsEscape, routeThreat } from "../minecraft/survival.js";
@@ -154,7 +154,7 @@ function chooseProject(ctx) {
       return goHome(ctx, "Surface trip time limit.");
     }
   } else area.surfaceSince = null;
-  const garden = tendGarden(ctx, inv.food < foodTarget && bot.food > 6);
+  const garden = tendGarden(ctx);
   if (garden) return choose("garden", "Grow food", "Maintain a renewable food supply.", garden);
   if (!cave && bot.food > 8) {
     const tree = tendGrove(ctx);
@@ -165,6 +165,8 @@ function chooseProject(ctx) {
     const food = shop.food(foodTarget - inv.food);
     if (food) return choose("food", "Stock food", "Low food reserve.", food);
     if (bot.food <= 6 && !inv.food) return choose("forage", "Find food", "Hunger is critical.", surveyNext(ctx));
+    const planting = expandGarden(ctx);
+    if (planting) return choose("garden", "Grow food", "Start a renewable food supply.", planting);
   }
 
   if (shop.furnace?.batch && (Date.now() >= shop.furnace.batch.checkAt || shop.furnace.batch.needsFuel)) {
@@ -290,7 +292,7 @@ function chooseProject(ctx) {
       if (next) return choose("coal", "Stock fuel", "Keep the furnace running.", next);
     }
   }
-  const expand = tendGarden(ctx, true);
+  const expand = inv.food >= foodTarget && expandGarden(ctx);
   if (expand) return choose("garden", "Grow food", "Plant crops beside water.", expand);
   if (shop.stonePick && !shop.has(["stone_axe", "iron_axe", "diamond_axe", "netherite_axe"])) {
     const axe = shop.make("stone_axe");

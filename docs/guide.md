@@ -39,6 +39,8 @@ A good first world has accessible trees, stone and a safe food source near spawn
 
 Alex prefers stronger armor and replaces a plain worn piece at 10% durability or lower when it has a healthy spare. It can craft replacements for iron armor and shields. It leaves enchanted gear, elytra and other off-hand items in place. The number beside a tool in `!alex gear` is its remaining durability.
 
+When food is scarce, Alex looks for ripe crops, melons, hay, stored food and ingredients it can cook. A nearby pond, a hoe and seeds let it start a garden with up to six new plots. It searches for sunlit soil within four blocks of water, clears grass, tills, replants and can turn bones into bone meal to speed growth. After eight unsuccessful patches of grass it pauses the seed search for 90 seconds. Crops still need time to grow.
+
 ### Default and Cave Dweller
 
 The default policy establishes a surface camp and explores three rings of eight sectors, up to 36 blocks from home. Sectors become eligible for another visit after ten minutes. The planner tries to return toward base beyond 55 blocks. A resource trip can extend beyond a survey ring. Completion of a project does not guarantee every other prerequisite is available.

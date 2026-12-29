@@ -444,3 +444,37 @@ test("tree care skips unsupported trunks and occupied or crowded planting sites"
   area.structures.push(shelterAt(base));
   assert.equal(tendGrove(ctx), null);
 });
+
+test("failed grass drops yield to other projects, even if an old plot is still empty", () => {
+  const sim = simulation({ stone_pickaxe: 1, wooden_hoe: 1 });
+  sim.step();
+  const { area } = sim.state;
+  const tile = { x: 5, y: 64, z: 0 };
+  area.garden.push({ ...tile, crop: "wheat", status: "empty", harvests: 1 });
+  sim.put(new Vec3(5, 63, 0), "farmland");
+  for (let x = -6; x <= 6; x++) sim.put(new Vec3(x, 64, 3), "short_grass");
+  for (let i = 0; i < 8; i++) assert.equal(sim.step().actions[0].seekSeeds, true);
+  assert.ok(area.seedSearch.retryAt > Date.now());
+  assert.notEqual(buildAutonomyPlan(sim.bot, sim.state).actions[0].seekSeeds, true);
+  sim.inventory.wheat_seeds = 1;
+  const action = buildAutonomyPlan(sim.bot, sim.state).actions[0];
+  assert.equal(action.type, "plant");
+  assert.deepEqual(action.position, tile);
+  assert.equal(area.seedSearch, undefined);
+});
+
+test("Alex uses a stored seed before searching the shoreline and keeps the last carrot when hungry", () => {
+  const sim = simulation({ stone_pickaxe: 1, carrot: 1 });
+  sim.step();
+  sim.bot.food = 14;
+  const chest = new Vec3(1, 64, -1);
+  sim.put(chest, "chest");
+  rememberStation(sim.state.area, "chest", chest);
+  sim.state.area.chests[0].items = { wheat_seeds: 3 };
+  sim.state.area.chests[0].checkedAt = Date.now();
+  sim.put(new Vec3(6, 63, 0), "water");
+  sim.put(new Vec3(4, 64, 1), "short_grass");
+  const next = buildAutonomyPlan(sim.bot, sim.state).actions[0];
+  assert.equal(next.type, "retrieve_items");
+  assert.equal(next.item, "wheat_seeds");
+});

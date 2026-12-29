@@ -100,6 +100,12 @@ export function recordResults(area, plan, results, source = "auto", botPosition)
       else objective.failures++;
     }
     if (result.ok && action.sapling) recordTree(area, action);
+    if (result.ok && action.seekSeeds) {
+      // Grass drops seeds infrequently. Give other projects a turn after
+      // eight empty patches. A successful pickup resets this in tendGarden.
+      const search = area.seedSearch ??= { attempts: 0 };
+      if (++search.attempts >= 8) area.seedSearch = { attempts: 0, retryAt: Date.now() + 90000 };
+    }
     if (result.ok && ["plant", "harvest"].includes(action.type) && action.crop !== "sweet_berry_bush") {
       area.garden ??= [];
       let plot = area.garden.find(p => samePoint(p, action.position));

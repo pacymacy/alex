@@ -95,6 +95,7 @@ async function runAction(bot, action, context, steps) {
       return;
     }
     case "plant":
+    case "fertilize":
     case "harvest":
     case "gather_seeds":
       return tendCrop(bot, action, steps);

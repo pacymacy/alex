@@ -13,7 +13,8 @@ function nearby(bot, names, radius) {
 
 function reserved(area, pos) {
   return area.structures.some(s => Math.abs(pos.x - s.x) <= 3 && Math.abs(pos.z - s.z) <= 3) ||
-    area.stations.concat(area.chests).some(s => s.x === pos.x && s.z === pos.z);
+    area.stations.concat(area.chests, area.grove ?? []).some(s => s.x === pos.x && s.z === pos.z) ||
+    (area.mine && asVec(area.mine.entrance).distanceTo(pos) < 3);
 }
 
 // On a grassy plain there may be no immediately clear station position.
@@ -31,37 +32,54 @@ export function clearWorkshopSite(ctx, name) {
   return null;
 }
 
+const IRRIGATED = [];
+for (let x = -4; x <= 4; x++) {
+  for (let z = -4; z <= 4; z++) {
+    if (x || z) IRRIGATED.push([x, z]);
+  }
+}
+IRRIGATED.sort(([x, z], [a, b]) => x * x + z * z - a * a - b * b);
+
 function site(ctx) {
   const { bot, area, home } = ctx;
-  for (const water of nearby(bot, ["water"], 16)) {
+  const checked = new Set();
+  let grassy;
+  for (const water of nearby(bot, ["water"], 16).slice(0, 8)) {
     if (water.distanceTo(home) > 18 || Math.abs(water.y - home.y) > 3) continue;
-    for (const dx of [-2, 0, 2]) {
-      for (const dz of [-2, 0, 2]) {
-        const pos = water.offset(dx, 1, dz);
-        if (reserved(area, pos) || isBlocked(area, pos) || pos.distanceTo(home) < 3) continue;
-        if (area.garden.some(tile => samePoint(tile, pos))) continue;
-        if (!SOIL.includes(bot.blockAt(pos.offset(0, -1, 0))?.name)) continue;
-        if (!isAir(bot.blockAt(pos)) || !isAir(bot.blockAt(pos.offset(0, 1, 0)))) continue;
-        const light = bot.blockAt(pos).skyLight;
-        if (light !== undefined && light < 9) continue;
-        return point(pos);
-      }
+    for (const [dx, dz] of IRRIGATED) {
+      const pos = water.offset(dx, 1, dz);
+      if (checked.has(pos.toString())) continue;
+      checked.add(pos.toString());
+      if (reserved(area, pos) || isBlocked(area, pos) || pos.distanceTo(home) < 3) continue;
+      if (area.garden.some(tile => samePoint(tile, pos))) continue;
+      if (!SOIL.includes(bot.blockAt(pos.offset(0, -1, 0))?.name)) continue;
+      const tile = bot.blockAt(pos);
+      if (!tile || (tile.skyLight !== undefined && tile.skyLight < 9)) continue;
+      if (!isAir(bot.blockAt(pos.offset(0, 1, 0)))) continue;
+      if (isAir(tile)) return point(pos);
+      if (GRASS.includes(tile.name)) grassy ??= point(pos);
     }
   }
-  return null;
+  return grassy;
 }
 
 function planting(ctx, pos, crop) {
   const { bot, shop, inv } = ctx;
   if (!inv.items[CROPS[crop].seed]) return null;
+  if (CROPS[crop].seed === CROPS[crop].food && inv.food <= 1 && bot.food < 18) return null;
+  if (GRASS.includes(bot.blockAt(asVec(pos))?.name)) {
+    return plan("Clear grass for crops", { type: "gather_seeds", position: point(pos) });
+  }
   if (bot.blockAt(asVec(pos).offset(0, -1, 0))?.name !== "farmland" &&
       !Object.keys(inv.items).some(name => name.endsWith("_hoe"))) return shop.make("wooden_hoe");
   return plan("Plant " + crop, { type: "plant", crop, position: point(pos) });
 }
 
-export function tendGarden(ctx, expand = false) {
-  const { bot, area, shop, inv, cave, underground } = ctx;
+export function tendGarden(ctx) {
+  const { bot, area, shop, inv } = ctx;
   area.garden ??= [];
+  let growing;
+  if (inv.items.wheat_seeds) delete area.seedSearch;
   for (const plot of area.garden) {
     const block = bot.blockAt(asVec(plot));
     if (!block || isBlocked(area, plot)) continue;
@@ -73,20 +91,41 @@ export function tendGarden(ctx, expand = false) {
       plot.status = "empty";
       const next = planting(ctx, plot, plot.crop);
       if (next) return next;
-    } else plot.status = block.name === plot.crop ? "growing" : "obstructed";
+    } else if (block.name === plot.crop) {
+      plot.status = "growing";
+      growing ??= plot;
+    } else plot.status = "obstructed";
   }
-  if (area.garden.some(tile => tile.status === "growing")) complete(area, "garden", "Plant a garden");
-  if (!expand || area.garden.length >= 6 || (cave && underground) || !shop.hasPick) return null;
-  const pos = site(ctx);
-  if (!pos) return null;
-  for (const crop of ["wheat", "carrots", "potatoes", "beetroots"]) {
-    if (!inv.items[CROPS[crop].seed]) continue;
-    const next = planting(ctx, pos, crop);
-    if (next) return next;
+  if (growing) {
+    complete(area, "garden", "Plant a garden");
+    const boost = inv.food < 3 && !inv.items.hay_block && !(inv.items.wheat >= 3);
+    if (boost && inv.items.bone_meal) {
+      return plan("Fertilize " + growing.crop, { type: "fertilize", crop: growing.crop, position: point(growing) });
+    }
+    if (boost && inv.items.bone && inv.free) return shop.craft("bone_meal", 3);
   }
-  if (area.garden.length) return null;
+  return null;
+}
+
+export function expandGarden(ctx) {
+  const { bot, area, shop, inv, cave, underground } = ctx;
+  if ((cave && underground) || !shop.hasPick || inv.free < 2) return null;
+  const emptyWheat = area.garden.some(tile =>
+    tile.crop === "wheat" && tile.status === "empty" && !isBlocked(area, tile) && isAir(bot.blockAt(asVec(tile))));
+  if (!emptyWheat) {
+    if (area.garden.length >= 6) return null;
+    const pos = site(ctx);
+    if (!pos) return null;
+    for (const crop of ["wheat", "carrots", "potatoes", "beetroots"]) {
+      const next = planting(ctx, pos, crop);
+      if (next) return next;
+    }
+  }
+  const seeds = shop.retrieve(["wheat_seeds"], 6);
+  if (seeds) return seeds;
+  if (area.seedSearch?.retryAt > Date.now()) return null;
   const grass = nearby(bot, GRASS, 12).find(p => !isBlocked(area, p) && !reserved(area, p));
-  return grass ? plan("Gather wheat seeds", { type: "gather_seeds", position: point(grass) }) : null;
+  return grass ? plan("Gather wheat seeds", { type: "gather_seeds", seekSeeds: true, position: point(grass) }) : null;
 }
 
 export function forage(ctx) {
