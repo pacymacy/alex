@@ -5,6 +5,29 @@ import { startWorld } from "../support/server.js";
 import { scriptedWorld } from "../support/protocol-world.js";
 import { openMemory, rememberStation } from "../../src/runtime/memory.js";
 import { shelterAt } from "../../src/runtime/builds.js";
+import { expeditionCamp, supplies } from "../support/expedition.js";
+
+test("the miner opens the next stair before reaching around a corner for ore", async t => {
+  const blocks = [];
+  const world = await startWorld(t, {}, {
+    radius: 2, daylight: true, soilDepth: 2,
+    async prepare(config, cwd) {
+      const memory = await openMemory(config, cwd + "/data");
+      expeditionCamp(memory.area("overworld"), memory.data.waypoints,
+        (pos, name) => blocks.push([pos, name]), false);
+      await memory.save();
+    }
+  });
+  const scene = scriptedWorld(world);
+  for (const [pos, name] of blocks) scene.setBlock(pos, name);
+  for (const [name, count] of Object.entries(supplies)) scene.give(name, count);
+  // The bottom ore is exposed to air before it has a reachable face.
+  for (let y = 59; y <= 61; y++) scene.setBlock({ x: 21, y, z: 7 }, "diamond_ore");
+  await world.until(() => scene.inventory.some(i => i?.name === "diamond_pickaxe"), 60000);
+  assert.ok(world.position.y >= 63);
+  assert.match(world.output, /Climb the marked stairs/);
+  assert.doesNotMatch(world.output, /NO_PATH|CANNOT_DIG|DANGER_ABORT/);
+});
 
 test("the client digs a marked prospecting staircase and mines a previously sealed iron vein", async t => {
   const hut = shelterAt({ x: 8, y: 64, z: 4 });

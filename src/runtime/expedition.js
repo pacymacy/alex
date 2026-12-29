@@ -1,4 +1,5 @@
 import { findNearbyHostiles, isNight } from "../minecraft/survival.js";
+import { visibleFace } from "../minecraft/steps.js";
 import { samePoint } from "./memory.js";
 import { isBlocked, complete } from "./objectives.js";
 import { DIAMOND, plan, travel } from "./resources.js";
@@ -93,7 +94,8 @@ export function continueExpedition(ctx) {
   mine.status = "digging";
   // A vein must have an exposed face and stay within reach of our tunnel.
   // Don't chase it down a hole or remove the stairs supporting the route.
-  const visible = ctx.survey.mine(DIAMOND, 5, b => b.position.y >= front.y - 1 && b.position.y <= front.y + 2);
+  const visible = ctx.survey.mine(DIAMOND, 5, b => b.position.y >= front.y - 1 &&
+    b.position.y <= front.y + 2 && (!bot.world?.raycast || visibleFace(bot, b.position)));
   if (visible?.actions[0].type === "mine_block") return visible;
   if (mine.route.length >= limit(mine)) return retreat(ctx, mine, "limit");
   return cutMine(ctx, mine) ?? retreat(ctx, mine, "unsafe");
